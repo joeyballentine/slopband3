@@ -224,12 +224,22 @@ float3 CompositeColor(POST_IN(PostPass) p, float4 scene, float4 dof, float depth
     const uint f = p.flags.x;
     float3 rgb = PostXyz(scene);
     if ((f & kPostDof) != 0u) rgb = lerp(rgb, PostXyz(dof), DofAmount(p.c24, depth));
+#ifdef POST_HDR
+    if ((f & kPostDof) != 0u) post_over *= 1.0 - DofAmount(p.c24, depth);
+#endif
     if ((f & kPostSoft) != 0u) rgb = rgb + soft;
     const float3 c6 = PostXyz(p.c6);
     if ((f & kPostBloom) != 0u) {
         const float3 b = (l0 + l1 + l2) * c6;
+#ifdef POST_HDR
+        // what the screen blend gives up past white
+        const float3 added = rgb + b;
+#endif
         rgb = float3(1.0f - (1.0f - rgb.x) * (1.0f - b.x), 1.0f - (1.0f - rgb.y) * (1.0f - b.y),
                      1.0f - (1.0f - rgb.z) * (1.0f - b.z));
+#ifdef POST_HDR
+        post_over += max(added - 1.0, 0.0) - max(rgb - 1.0, 0.0);
+#endif
     }
     if ((f & kPostGlare) != 0u) rgb = rgb + l0 * c6 * 0.5f;
     if ((f & kPostSpot) != 0u) rgb = rgb + volume * (p.spot.x + p.spot.y * density) * p.spot.z;
@@ -238,6 +248,10 @@ float3 CompositeColor(POST_IN(PostPass) p, float4 scene, float4 dof, float depth
         rgb = float3(dot(PostXyz(p.xfm[0]), rgb) + p.xfm[0].w,
                      dot(PostXyz(p.xfm[1]), rgb) + p.xfm[1].w,
                      dot(PostXyz(p.xfm[2]), rgb) + p.xfm[2].w);
+#ifdef POST_HDR
+        post_over = max(float3(dot(PostXyz(p.xfm[0]), post_over), dot(PostXyz(p.xfm[1]), post_over),
+                               dot(PostXyz(p.xfm[2]), post_over)), 0.0);
+#endif
     }
     return rgb;
 }

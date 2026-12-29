@@ -442,6 +442,25 @@ REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
     "post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines "
     "(a short stutter); from the next start they're made at startup. Applies from the next frame");
 
+// read by src/Render/sync_gpu/sync_graphics_system.cpp and src/Render/hdr_present.cpp
+REXCVAR_DEFINE_BOOL(native_hdr, false, "Band3/Graphics/Native",
+    "Renderer native, Windows: show the game in HDR on a display Windows has in HDR (Settings > "
+    "System > Display > Use HDR). Stage lights, note hits and glows that Rock Band 3 clips at white "
+    "are shown brighter than it; the rest looks as in SDR. A display that isn't in HDR gets the "
+    "SDR picture, and so does a 4:3 window. Applies from the next start")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_INT32(native_hdr_white, 0, "Band3/Graphics/Native",
+    "With native_hdr: how bright white is in the menus, the HUD and the picture, in nits. 0 = "
+    "Windows' SDR content brightness, as read when the game starts or its window changes "
+    "display. Applies from the next frame")
+    .range(0, 1000);
+
+REXCVAR_DEFINE_INT32(native_hdr_peak, 0, "Band3/Graphics/Native",
+    "With native_hdr: how bright the brightest highlights get, in nits. 0 = what the display "
+    "says it can do. Applies from the next frame")
+    .range(0, 10000);
+
 REXCVAR_DEFINE_BOOL(native_flare_occlusion, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim "
     "the lens flares behind characters and the set, as a 360 does, measuring each flare's "

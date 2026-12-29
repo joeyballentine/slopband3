@@ -248,6 +248,9 @@ constexpr Choice kFrameCaps[] = {
 
 constexpr Choice kBackgroundFps[] = {{"0", "Venue's own"}};
 
+constexpr Choice kHdrWhite[] = {{"0", "Windows' own"}};
+constexpr Choice kHdrPeak[] = {{"0", "Display's own"}};
+
 // native_deferred_decode_threads': 0 decodes on the renderer's own thread
 constexpr Choice kDecodeThreads[] = {{"0", "Off"}};
 
@@ -288,6 +291,7 @@ constexpr Condition kWithCrt{"crt_output", "true"};
 constexpr Condition kWithFpsCounter{"debug_overlay", "true"};
 constexpr Condition kWithVr{"vr", "true"};
 constexpr Condition kWithFsr{"native_fsr", "true"};
+constexpr Condition kWithHdr{"native_hdr", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
 constexpr Condition kWithRequests{"requests_enabled", "true"};
 // a broker's host turns Home Assistant's MQTT on
@@ -466,6 +470,21 @@ constexpr Setting kSettings[] = {
      .about = "Settings that suit the Deck are the defaults (fullscreen, letterboxed, 60 Hz, "
               "vsync on); what you change here wins over them. Off: band3's desktop "
               "defaults."},
+    {.cvar = "native_hdr", .category = kDisplay, .section = "Screen", .label = "HDR",
+     .widget = kCheckbox, .renderers = kForNative, .windows_only = true,
+     .about = "Shows stage lights and note hits brighter than white. Turn on HDR for the display in "
+              "Windows' settings too."},
+    {.cvar = "native_hdr_white", .category = kDisplay, .section = "Screen",
+     .label = "HDR white level", .widget = kIntStepper, .choices = kHdrWhite,
+     .range = Range{0, 1000, 10}, .unit = "nits", .shown_when = kWithHdr,
+     .renderers = kForNative, .windows_only = true,
+     .about = "How bright the menus and the picture are. Windows' own is its SDR content "
+              "brightness."},
+    {.cvar = "native_hdr_peak", .category = kDisplay, .section = "Screen",
+     .label = "HDR peak brightness", .widget = kIntStepper, .choices = kHdrPeak,
+     .range = Range{0, 10000, 50}, .unit = "nits", .shown_when = kWithHdr,
+     .renderers = kForNative, .windows_only = true,
+     .about = "How bright the brightest lights get."},
     // first: what rhythm players tune for least lag
     {.cvar = "frame_cap", .category = kDisplay, .section = "Smoothness",
      .label = "Frame rate cap", .widget = kComboText, .choices = kFrameCaps,

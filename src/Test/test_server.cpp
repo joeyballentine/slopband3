@@ -1341,6 +1341,7 @@ public:
         // (native_view.cpp); flare occlusion needs the live queries' answers
         options.fxaa = REXCVAR_GET(native_fxaa);
         options.less_banding = REXCVAR_GET(native_less_banding);
+        options.hdr = REXCVAR_GET(native_hdr);
         options.soft_shadows = REXCVAR_GET(native_soft_shadows);
         options.all_per_pixel = REXCVAR_GET(native_per_pixel_lighting);
         options.bc_textures = REXCVAR_GET(native_bc_textures);

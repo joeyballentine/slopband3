@@ -12,6 +12,8 @@
 #include "src/Render/vr_pose.h"
 #include "src/Render/shaders/crt_shaders.gen.h"
 #include "src/Render/shaders/gamma_shaders.gen.h"
+#include "src/Render/shaders/hdr_mesh_shaders.gen.h"
+#include "src/Render/shaders/hdr_shaders.gen.h"
 #include "src/Render/shaders/mesh_shaders.gen.h"
 #include "src/Render/shaders/mips_shaders.gen.h"
 #include "src/Render/shaders/post_shaders.gen.h"
@@ -83,6 +85,10 @@ constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNO
 // channel, clamped 0-1 as the 8-bit one is, so blending is the same but each
 // layer's rounding much finer
 constexpr SDL_GPUTextureFormat kWideFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM;
+// native_hdr's `scene` and picture (RasterOptions::hdr): light adds up past
+// white. It clamps nothing, so its draws' shaders do (hdr_mesh.hlsl), and a
+// Subtract draw is followed by one that takes it back up to 0 (kFloor).
+constexpr SDL_GPUTextureFormat kHdrFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 
 // enhance.hlsl's EnhanceUniforms, every entry point's
 constexpr uint32_t kMaxFlareTests = 64;
@@ -218,7 +224,9 @@ enum : uint32_t {
     kAlphaOne = 2,
     kHudGlass = 4,
     kHudMultiply = 8,
-    kHudHue = 16
+    kHudHue = 16,
+    kPastWhite = 32,  // hdr_mesh.hlsl's, as kFloor
+    kFloor = 64
 };
 
 // RasterOptions::gpu_labels: an indexed draw as DescribeIndexedDraw tells it,
@@ -313,10 +321,12 @@ static_assert(kBlendPreMultAlpha < 8, "Pipeline()'s key keeps the mode in 3 bits
 // panel, soft_raster.cpp's AlphaRule::kCoverage: Src the shader's, 1 from
 // kAlphaOne or a glass draw's from kHudGlass; SrcAlpha, PreMultAlpha and
 // Multiply ONE INVSRCALPHA; the rest keep it), or a Multiply's hue pass in
-// that panel (kCoverageHue: AlphaRule::kCoverageHue, mesh.hlsl's kHudHue)
-enum class AlphaMode { kNone, kTexture, kScene, kCoverage, kCoverageHue };
+// that panel (kCoverageHue: AlphaRule::kCoverageHue, mesh.hlsl's kHudHue). Into
+// kHdrFormat, also the overlay's (kLight: the venue's light past white there,
+// hdr.hlsl, covered as its colour is) and a Subtract's second pass (kFloor)
+enum class AlphaMode { kNone, kTexture, kScene, kCoverage, kCoverageHue, kLight, kFloor };
 // Pipeline()'s key keeps it in 3 bits
-constexpr int kNumAlphaModes = 5;
+constexpr int kNumAlphaModes = 7;
 static_assert(kNumAlphaModes <= 8);
 // every frame's; kCoverage and kCoverageHue are only the HUD panel's
 // (PrewarmHud)
@@ -618,6 +628,25 @@ struct GpuRenderer::Impl {
     // the HUD panel's (OverlayOnly): the ramp on rgb, its alpha kept
     SDL_GPUShader* gamma_alpha_shader = nullptr;
     SDL_GPUGraphicsPipeline* gamma_alpha_pipeline = nullptr;
+    // native_hdr's (hdr.hlsl), made at the first frame that wants them; null
+    // where they couldn't be
+    struct HdrPipelines {
+        bool tried = false, ready = false;
+        SDL_GPUGraphicsPipeline* downsample = nullptr;
+        SDL_GPUGraphicsPipeline* resolve = nullptr;
+        SDL_GPUGraphicsPipeline* composite = nullptr;
+        SDL_GPUGraphicsPipeline* composite_history = nullptr;
+        SDL_GPUGraphicsPipeline* fxaa = nullptr;  // null without fxaa_shader
+        SDL_GPUGraphicsPipeline* gamma = nullptr;
+        SDL_GPUGraphicsPipeline* fsr_easu = nullptr;
+        SDL_GPUGraphicsPipeline* fsr_rcas = nullptr;
+        // Pipeline()'s and OverlayStartPipeline()'s in kHdrFormat
+        SDL_GPUShader* overlay_start = nullptr;
+        SDL_GPUShader* mesh = nullptr;
+        SDL_GPUShader* mesh_variants[std::size(shaders::kMeshVariantDefs)] = {};
+    } hdr;
+    bool EnsureHdrPipelines();
+    void ReleaseHdrPipelines();
     // mips.hlsl's: texture pass mips drawn inline (RasterOptions::inline_mips)
     // as SDL's GenerateMipmaps does on Direct3D 12 (inline_mips_ok only).
     // mip_sampler has no LOD clamp; linear_sampler's pins level 0.
@@ -658,12 +687,15 @@ struct GpuRenderer::Impl {
     SDL_GPUTexture* scene = nullptr;
     SDL_GPUTexture* color = nullptr;
     SDL_GPUTexture* depth = nullptr;
-    // `scene` in kWideFormat (EnsureSceneFormat), and whether the device can
-    // draw and sample that
-    bool scene_wide = false;
+    // `scene`'s format: kColorFormat, kWideFormat (whether the device can draw
+    // and sample it) or kHdrFormat
+    SDL_GPUTextureFormat scene_format = kColorFormat;
     bool wide_supported = false;
-    bool EnsureSceneFormat(bool wide);
-    SDL_GPUTextureFormat SceneFormat() const { return scene_wide ? kWideFormat : kColorFormat; }
+    bool EnsureSceneFormat(SDL_GPUTextureFormat format);
+    // the picture's, kColorFormat or kHdrFormat: of `color`, `color_ms`,
+    // `behind`, `aa` and the pictures kept
+    SDL_GPUTextureFormat picture_format = kColorFormat;
+    bool EnsurePictureFormat(SDL_GPUTextureFormat format);
     // The overlay's multisampled targets (soft_raster.h's OverlaySamples):
     // colour, resolved into `color` as each pass ends (the samples' mean, as
     // RB3's EndTiling), and its own depth, leaving the world's intact. SDL
@@ -723,7 +755,7 @@ struct GpuRenderer::Impl {
     // (a size the window had) is let go.
     struct FrameTargets {
         SDL_GPUTexture *scene = nullptr, *color = nullptr, *depth = nullptr;
-        bool scene_wide = false;
+        SDL_GPUTextureFormat scene_format = kColorFormat, picture_format = kColorFormat;
         SDL_GPUTexture *color_ms = nullptr, *depth_ms = nullptr;
         uint32_t ms_samples = 1, ms_w = 0, ms_h = 0;
         SDL_GPUTexture *behind = nullptr, *graded = nullptr, *aa = nullptr;
@@ -1103,7 +1135,8 @@ struct GpuRenderer::Impl {
     SDL_GPUTexture* crt_graded = nullptr;
     uint32_t crt_graded_w = 0, crt_graded_h = 0;
     // the CRT's picture at 720 x crt_h, and relayout's at w x h
-    bool EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h);
+    // `format`: the picture's
+    bool EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h, SDL_GPUTextureFormat format);
     void ReleaseCrt();
     // RenderFrameToOutput's, for its Render: a 4:3 window's (width 0: none),
     // and the window frame's picture through the gamma ramp, at the frame's
@@ -1201,14 +1234,20 @@ struct GpuRenderer::Impl {
     // `samples` the target's (the overlay's multisampled one, or 1)
     // `variant`: PSMain's variant (MeshVariantFor), -1 PSMain itself; 0 for
     // soft_unlit_shader with kSoft
-    // `wide`: into the kWideFormat scene (native_less_banding)
+    // `format`: the target's (kWideFormat native_less_banding's scene,
+    // kHdrFormat native_hdr's scene and picture)
     SDL_GPUGraphicsPipeline* Pipeline(int blend, const DepthRules& rules, AlphaMode alpha,
                                       CullWinding cull, PixelKind pixel = PixelKind::kMesh,
-                                      uint32_t samples = 1, int variant = -1, bool wide = false);
+                                      uint32_t samples = 1, int variant = -1,
+                                      SDL_GPUTextureFormat format = kColorFormat);
     // PSOverlayStart's, into the overlay's targets at `samples`: depth
     // written, not tested; without `depth`, depth left alone (the pass clears
-    // it)
-    SDL_GPUGraphicsPipeline* OverlayStartPipeline(uint32_t samples, bool depth = true);
+    // it); in the picture's format, or `format`
+    SDL_GPUGraphicsPipeline* OverlayStartPipeline(uint32_t samples, bool depth,
+                                                  SDL_GPUTextureFormat format);
+    SDL_GPUGraphicsPipeline* OverlayStartPipeline(uint32_t samples, bool depth = true) {
+        return OverlayStartPipeline(samples, depth, picture_format);
+    }
     // the overlay's samples for `want` (OverlaySamples): `want` if the device
     // can, else the other of 2 and 4, else 1 (logged once)
     uint32_t DeviceSamples(uint32_t want);
@@ -1219,10 +1258,12 @@ struct GpuRenderer::Impl {
         return Pipeline(kBlendSrc, {true, false, true}, AlphaMode::kNone, cull,
                         PixelKind::kShadowDepth);
     }
-    // post.hlsl's triangle (or `vertex`) and `pixel`, into RGBA8
+    // post.hlsl's triangle (or `vertex`) and `pixel`, into RGBA8, the first
+    // target in `format`
     SDL_GPUGraphicsPipeline* MakeFullscreenPipeline(SDL_GPUShader* pixel, const char* name,
                                                     uint32_t targets = 1,
-                                                    SDL_GPUShader* vertex = nullptr);
+                                                    SDL_GPUShader* vertex = nullptr,
+                                                    SDL_GPUTextureFormat format = kColorFormat);
     // velocity.hlsl's object pass: SrcAlpha (alpha 1 or 0), depth LEQUAL
     // tested and written
     SDL_GPUGraphicsPipeline* MakeVelocityObjectPipeline(CullWinding cull);
@@ -1240,8 +1281,9 @@ struct GpuRenderer::Impl {
     // makes every pipeline a frame can ask for (the overlay's at
     // DeviceSamples(overlay_samples)) and the usual upload buffer, so no
     // frame stalls on them; with `hud`, PrewarmHud's too
-    // `wide`: the kWideFormat scene's world pipelines too (native_less_banding)
-    void Prewarm(uint32_t overlay_samples, bool hud, bool wide = false);
+    // `wide`: the kWideFormat scene's world pipelines too (native_less_banding);
+    // `in_hdr`: kHdrFormat's world and overlay ones (native_hdr)
+    void Prewarm(uint32_t overlay_samples, bool hud, bool wide, bool in_hdr);
     // VR's HUD panel's pipelines (AlphaMode::kCoverage, single-sampled
     // without PSMain's variants and at the overlay's samples), which other
     // frames never ask for
@@ -1491,9 +1533,11 @@ void GpuRenderer::Impl::DrawMips(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* text
 SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakeFullscreenPipeline(SDL_GPUShader* pixel,
                                                                     const char* name,
                                                                     uint32_t targets,
-                                                                    SDL_GPUShader* vertex) {
+                                                                    SDL_GPUShader* vertex,
+                                                                    SDL_GPUTextureFormat format) {
     SDL_GPUColorTargetDescription target[2]{};
-    target[0].format = target[1].format = kColorFormat;
+    target[0].format = format;
+    target[1].format = kColorFormat;
     SDL_GPUGraphicsPipelineCreateInfo pi{};
     pi.vertex_shader = vertex ? vertex : fullscreen_shader;
     pi.fragment_shader = pixel;
@@ -1505,6 +1549,70 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakeFullscreenPipeline(SDL_GPUShader
     SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
     if (!p) REXLOG_WARN("native view gpu: no {} pipeline ({})", name, SDL_GetError());
     return p;
+}
+
+bool GpuRenderer::Impl::EnsureHdrPipelines() {
+    if (hdr.tried) return hdr.ready;
+    hdr.tried = true;
+    using namespace shaders;
+    static_assert(std::size(kHdrMeshVariantDefs) == std::size(kMeshVariantDefs));
+    auto shader = [&](const unsigned char* dxbc, size_t size, const char* entry,
+                      uint32_t samplers) {
+        return MakeShader(SDL_GPU_SHADERFORMAT_DXBC, SDL_GPU_SHADERSTAGE_FRAGMENT, dxbc, size,
+                          nullptr, 0, entry, samplers, 0, 1);
+    };
+    // the pipeline keeps what it needs of the shader
+    auto make = [&](const unsigned char* dxbc, size_t size, const char* entry, uint32_t samplers,
+                    SDL_GPUTextureFormat format, uint32_t targets = 1) -> SDL_GPUGraphicsPipeline* {
+        SDL_GPUShader* s = shader(dxbc, size, entry, samplers);
+        if (!s) return nullptr;
+        SDL_GPUGraphicsPipeline* p = MakeFullscreenPipeline(s, entry, targets, nullptr, format);
+        SDL_ReleaseGPUShader(device, s);
+        return p;
+    };
+    hdr.downsample = make(kDownsampleHdrPixelDxbc, sizeof(kDownsampleHdrPixelDxbc),
+                          "PSDownsampleHdr", 1, kColorFormat);
+    hdr.resolve =
+        make(kResolveHdrPixelDxbc, sizeof(kResolveHdrPixelDxbc), "PSResolveHdr", 2, kHdrFormat);
+    hdr.composite = make(kCompositeHdrPixelDxbc, sizeof(kCompositeHdrPixelDxbc), "PSCompositeHdr",
+                         11, kHdrFormat);
+    hdr.composite_history =
+        make(kCompositeHistoryHdrPixelDxbc, sizeof(kCompositeHistoryHdrPixelDxbc),
+             "PSCompositeHistoryHdr", 12, kHdrFormat, 2);
+    if (fxaa_shader)
+        hdr.fxaa = MakeFullscreenPipeline(fxaa_shader, "FXAA in HDR", 1, nullptr, kHdrFormat);
+    hdr.gamma =
+        make(kGammaHdrPixelDxbc, sizeof(kGammaHdrPixelDxbc), "PSGammaHdr", 1, kColorFormat);
+    hdr.fsr_easu =
+        make(kFsrEasuHdrPixelDxbc, sizeof(kFsrEasuHdrPixelDxbc), "PSFsrEasuHdr", 1, kColorFormat);
+    hdr.fsr_rcas =
+        make(kFsrRcasHdrPixelDxbc, sizeof(kFsrRcasHdrPixelDxbc), "PSFsrRcasHdr", 1, kColorFormat);
+    hdr.overlay_start = shader(kOverlayStartHdrPixelDxbc, sizeof(kOverlayStartHdrPixelDxbc),
+                               "PSOverlayStartHdr", 2);
+    hdr.mesh = shader(kHdrMeshPixelDxbc, sizeof(kHdrMeshPixelDxbc), "PSMain", kNumSlots);
+    hdr.ready = hdr.downsample && hdr.resolve && hdr.composite && hdr.composite_history &&
+                hdr.gamma && hdr.fsr_easu && hdr.fsr_rcas && hdr.overlay_start && hdr.mesh;
+    for (int v = 0; v < kNumMeshVariants; v++) {
+        const HdrMeshVariantDef& def = kHdrMeshVariantDefs[v];
+        hdr.mesh_variants[v] = shader(def.dxbc, size_t(def.dxbc_size), "PSMain", kNumSlots);
+        hdr.ready &= hdr.mesh_variants[v] != nullptr;
+    }
+    if (!hdr.ready)
+        REXLOG_WARN("native_hdr: its shaders or pipelines didn't load (above), so nothing is "
+                    "shown brighter than white");
+    return hdr.ready;
+}
+
+void GpuRenderer::Impl::ReleaseHdrPipelines() {
+    for (SDL_GPUGraphicsPipeline* p :
+         {hdr.downsample, hdr.resolve, hdr.composite, hdr.composite_history, hdr.fxaa, hdr.gamma,
+          hdr.fsr_easu, hdr.fsr_rcas})
+        if (p) SDL_ReleaseGPUGraphicsPipeline(device, p);
+    for (SDL_GPUShader* s : {hdr.overlay_start, hdr.mesh})
+        if (s) SDL_ReleaseGPUShader(device, s);
+    for (SDL_GPUShader* s : hdr.mesh_variants)
+        if (s) SDL_ReleaseGPUShader(device, s);
+    hdr = {};
 }
 
 SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakeVelocityObjectPipeline(CullWinding cull) {
@@ -1929,6 +2037,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         ReleaseTargets();
         ReleaseSpareTargets();
         ReleaseHistory();
+        ReleaseHdrPipelines();
         ReleaseKept(post_buffer);
         ReleaseKept(pre_buffer);
         ReleaseOutputs();
@@ -1977,6 +2086,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     resolve_pipeline = downsample_pipeline = blur_pipeline = glare_pipeline = nullptr;
     composite_pipeline = composite_history_pipeline = velocity_pipeline = nullptr;
     gamma_pipeline = gamma_alpha_pipeline = nullptr;
+    hdr = {};
     crt_shader = nullptr;
     crt_pipeline = nullptr;
     fxaa_shader = nullptr;
@@ -2015,8 +2125,10 @@ void GpuRenderer::Impl::Release(bool stop_video) {
 SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules& rules,
                                                      AlphaMode alpha, CullWinding cull,
                                                      PixelKind pixel, uint32_t samples,
-                                                     int variant, bool wide) {
-    const int key = (wide ? 1 << 20 : 0) | (variant + 1) << 15 | SampleBits(samples) << 13 |
+                                                     int variant, SDL_GPUTextureFormat format) {
+    const bool in_hdr = format == kHdrFormat;
+    const int key = (in_hdr ? 2 << 20 : format == kWideFormat ? 1 << 20 : 0) |
+                    (variant + 1) << 15 | SampleBits(samples) << 13 |
                     int(pixel) << 11 | int(cull) << 9 | int(alpha) << 6 | blend << 3 |
                     rules.Key();
     if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
@@ -2035,7 +2147,7 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
         {6, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, uint32_t(offsetof(Vertex, tan))},
     };
     SDL_GPUColorTargetDescription target{};
-    target.format = wide ? kWideFormat : kColorFormat;
+    target.format = format;
     // Blend() in soft_raster.cpp. The picture's alpha stays the resolve's 1,
     // as on the CPU. The target clamps colour to 0-1 before blending, as
     // Blend() does; SrcAlpha's scaling is done in the shader (kPremultiply),
@@ -2092,6 +2204,19 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
         default:  // Src, and Dest, which writes no colour
             break;
     }
+    if (alpha == AlphaMode::kLight && blend != kBlendDest) {
+        if (!bs.enable_blend)
+            factors(SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ZERO, SDL_GPU_BLENDFACTOR_ZERO,
+                    SDL_GPU_BLENDFACTOR_ZERO);
+        bs.color_write_mask |= SDL_GPU_COLORCOMPONENT_A;
+        bs.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        bs.dst_alpha_blendfactor =
+            blend == kBlendSrc                                      ? SDL_GPU_BLENDFACTOR_ZERO
+            : blend == kBlendSrcAlpha || blend == kBlendPreMultAlpha
+                ? SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA
+                : SDL_GPU_BLENDFACTOR_ONE;
+        bs.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    }
     // the scene's alpha: MAX wherever RB3 blends (any mode but Src)
     if (alpha == AlphaMode::kScene && blend != kBlendSrc) {
         if (blend == kBlendDest) {
@@ -2123,6 +2248,13 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
         bs.color_blend_op = SDL_GPU_BLENDOP_ADD;
         bs.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     }
+    // whatever the blend: the brighter of 0, which the shader returns, and
+    // what's there; alpha kept
+    if (alpha == AlphaMode::kFloor) {
+        factors(SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ZERO,
+                SDL_GPU_BLENDFACTOR_ONE);
+        bs.color_blend_op = SDL_GPU_BLENDOP_MAX;
+    }
     // soft_raster.cpp's Target::zw
     const bool shadow = pixel == PixelKind::kShadowDepth;
     if (shadow) {
@@ -2136,6 +2268,8 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
                          : pixel == PixelKind::kSoft
                              ? (variant >= 0 ? soft_unlit_shader : soft_shader)
                          : shadow                    ? shadow_shader
+                         : in_hdr && variant >= 0    ? hdr.mesh_variants[variant]
+                         : in_hdr                    ? hdr.mesh
                          : variant >= 0              ? pixel_variants[variant]
                                                      : pixel_shader;
     pi.vertex_input_state.vertex_buffer_descriptions = &buffer;
@@ -2186,16 +2320,18 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
     return p;
 }
 
-SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t samples, bool depth) {
-    // above any Pipeline() key, whose variant field reaches bit 18
-    const int key = 1 << 28 | (depth ? 0 : 1 << 27) | SampleBits(samples);
+SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t samples, bool depth,
+                                                                  SDL_GPUTextureFormat format) {
+    const bool in_hdr = format == kHdrFormat;
+    // above any Pipeline() key, whose format field reaches bit 21
+    const int key = 1 << 28 | (depth ? 0 : 1 << 27) | (in_hdr ? 1 << 26 : 0) | SampleBits(samples);
     if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
     const auto start = std::chrono::steady_clock::now();
     SDL_GPUColorTargetDescription target{};
-    target.format = kColorFormat;
+    target.format = format;
     SDL_GPUGraphicsPipelineCreateInfo pi{};
     pi.vertex_shader = fullscreen_shader;
-    pi.fragment_shader = overlay_start_shader;
+    pi.fragment_shader = in_hdr ? hdr.overlay_start : overlay_start_shader;
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -2246,7 +2382,7 @@ bool GpuRenderer::Impl::EnsureOverlayTargets(uint32_t samples) {
     ti.layer_count_or_depth = 1;
     ti.num_levels = 1;
     ti.sample_count = SampleCount(samples);
-    ti.format = kColorFormat;
+    ti.format = picture_format;
     ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     color_ms = SDL_CreateGPUTexture(device, &ti);
     ti.format = kDepthFormat;
@@ -2275,7 +2411,7 @@ constexpr DepthRules kPrewarmRules[] = {{false, false, false}, {true, true, fals
                                         {false, false, true},  {true, true, true},
                                         {true, false, true}};
 
-void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
+void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide, bool in_hdr) {
     warm = true;
     const auto start = std::chrono::steady_clock::now();
     // culling none, D3DCULL_CW (RndMat's cull flag) or D3DCULL_CCW
@@ -2309,40 +2445,54 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
                         if (drawn_by(v, blend, r))
                             Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v);
     // native_less_banding's: the world's into the 16-bit scene, and its
-    // variants (the overlay's single-sampled draws go into `color`, made above)
-    if (wide && wide_supported)
+    // variants (the overlay's single-sampled draws go into `color`, made above);
+    // native_hdr's, into its scene and picture
+    in_hdr = in_hdr && EnsureHdrPipelines();
+    for (SDL_GPUTextureFormat format : {kWideFormat, kHdrFormat}) {
+        if (format == kHdrFormat ? !in_hdr : !wide || !wide_supported) continue;
         for (CullWinding cull :
              {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
+            for (AlphaMode alpha : {AlphaMode::kNone, AlphaMode::kScene, AlphaMode::kLight}) {
+                if (alpha == AlphaMode::kLight && format != kHdrFormat) continue;
                 for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
                     for (const DepthRules& r : kRules)
                         for (int v = -1; v < shaders::kNumMeshVariants; v++)
                             if (drawn_by(v, blend, r))
-                                Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v,
-                                         true);
+                                Pipeline(blend, r, alpha, cull, PixelKind::kMesh, 1, v, format);
+            }
+    }
+    if (in_hdr)
+        for (uint32_t samples : {1u, DeviceSamples(2), DeviceSamples(overlay_samples)})
+            for (CullWinding cull :
+                 {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
+                for (bool test : {false, true})
+                    Pipeline(kBlendSubtract, {test, true, false}, AlphaMode::kFloor, cull,
+                             PixelKind::kMesh, samples, -1, kHdrFormat);
     // shadow maps (PrepShadow sets D3DCULL_CCW)
     if (shadow_maps)
         for (CullWinding cull :
              {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
             ShadowDepthPipeline(cull);
-    // the multisampled overlay's (AlphaMode::kNone): at the game's 2 samples
+    // the multisampled overlay's (AlphaMode::kNone, or HDR's kLight): at the game's 2 samples
     // whatever the setting, so turning it back on doesn't stall, and at the
     // setting's
     for (uint32_t samples : {DeviceSamples(2), DeviceSamples(overlay_samples)}) {
         if (samples <= 1) continue;
-        OverlayStartPipeline(samples);
-        OverlayStartPipeline(samples, false);
-        for (CullWinding cull :
-             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                for (const DepthRules& r : kRules) {
-                    Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples);
-                    // and PSMain's variants for it (the menus' big quads)
-                    for (int v = 0; v < shaders::kNumMeshVariants; v++)
-                        if (drawn_by(v, blend, r))
-                            Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples,
-                                     v);
-                }
+        for (SDL_GPUTextureFormat format : {kColorFormat, kHdrFormat}) {
+            if (format == kHdrFormat && !in_hdr) continue;
+            const AlphaMode alpha = format == kHdrFormat ? AlphaMode::kLight : AlphaMode::kNone;
+            OverlayStartPipeline(samples, true, format);
+            OverlayStartPipeline(samples, false, format);
+            for (CullWinding cull :
+                 {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
+                for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
+                    for (const DepthRules& r : kRules)
+                        // and PSMain's variants for it (the menus' big quads)
+                        for (int v = -1; v < shaders::kNumMeshVariants; v++)
+                            if (drawn_by(v, blend, r))
+                                Pipeline(blend, r, alpha, cull, PixelKind::kMesh, samples, v,
+                                         format);
+        }
     }
     if (hud) PrewarmHud(overlay_samples);
     if (upload_size < kInitialUploadBytes) {
@@ -3003,7 +3153,7 @@ void GpuRenderer::Impl::ReleaseTargets() {
         if (readback) SDL_ReleaseGPUTransferBuffer(device, readback);
     }
     scene = color = depth = behind = graded = aa = post_dof = post_velocity = nullptr;
-    scene_wide = false;
+    scene_format = picture_format = kColorFormat;
     post_velocity_depth = nullptr;
     velocity_w = velocity_h = 0;
     color_ms = depth_ms = nullptr;
@@ -3074,7 +3224,8 @@ void GpuRenderer::Impl::SwapTargets() {
     FrameTargets& s = spare_targets;
     using std::swap;
     swap(scene, s.scene);
-    swap(scene_wide, s.scene_wide);
+    swap(scene_format, s.scene_format);
+    swap(picture_format, s.picture_format);
     swap(color, s.color);
     swap(depth, s.depth);
     swap(color_ms, s.color_ms);
@@ -3203,12 +3354,36 @@ void GpuRenderer::Impl::ReadFlares(Output& out) {
     out.flare_tests.clear();
 }
 
-bool GpuRenderer::Impl::EnsureSceneFormat(bool wide) {
-    if (scene && scene_wide == wide) return true;
+bool GpuRenderer::Impl::EnsurePictureFormat(SDL_GPUTextureFormat format) {
+    if (color && behind && picture_format == format) return true;
+    // the last two are made when they're needed
+    for (SDL_GPUTexture** t : {&color, &behind, &color_ms, &aa}) {
+        if (*t) SDL_ReleaseGPUTexture(device, *t);
+        *t = nullptr;
+    }
+    picture_format = format;
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = format;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ti.width = width;
+    ti.height = height;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    color = SDL_CreateGPUTexture(device, &ti);
+    behind = SDL_CreateGPUTexture(device, &ti);
+    counts.textures += 2;
+    if (!color || !behind)
+        REXLOG_WARN("native view gpu: no {}x{} picture ({})", width, height, SDL_GetError());
+    return color && behind;
+}
+
+bool GpuRenderer::Impl::EnsureSceneFormat(SDL_GPUTextureFormat format) {
+    if (scene && scene_format == format) return true;
     if (scene) SDL_ReleaseGPUTexture(device, scene);
     SDL_GPUTextureCreateInfo ti{};
     ti.type = SDL_GPU_TEXTURETYPE_2D;
-    ti.format = wide ? kWideFormat : kColorFormat;
+    ti.format = format;
     ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     ti.width = width;
     ti.height = height;
@@ -3216,7 +3391,7 @@ bool GpuRenderer::Impl::EnsureSceneFormat(bool wide) {
     ti.num_levels = 1;
     scene = SDL_CreateGPUTexture(device, &ti);
     counts.textures++;
-    scene_wide = wide && scene;
+    scene_format = format;
     if (!scene)
         REXLOG_WARN("native view gpu: no {}x{} scene ({})", width, height, SDL_GetError());
     return scene != nullptr;
@@ -3226,7 +3401,7 @@ bool GpuRenderer::Impl::EnsureAa() {
     if (aa) return true;
     SDL_GPUTextureCreateInfo ti{};
     ti.type = SDL_GPU_TEXTURETYPE_2D;
-    ti.format = kColorFormat;
+    ti.format = picture_format;
     ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     ti.width = width;
     ti.height = height;
@@ -4005,7 +4180,8 @@ bool GpuRenderer::Impl::EnsureOutput(int slot, uint32_t w, uint32_t h) {
     return true;
 }
 
-bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h) {
+bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h,
+                                         SDL_GPUTextureFormat format) {
     // the CRT's picture: an output of its own size, not checked for the
     // presenter (CheckZeroCopy), which never samples it
     Output& out = outputs[GpuRenderer::CrtSlot()];
@@ -4028,7 +4204,7 @@ bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h)
     }
     // relayout's, at the frame's size (w 0: not relaid)
     if (!w) return true;
-    if (!EnsureKept(crt_world, w, h)) return false;
+    if (!EnsureKept(crt_world, w, h, format)) return false;
     if (crt_graded && crt_graded_w == w && crt_graded_h == h) return true;
     if (crt_graded) SDL_ReleaseGPUTexture(device, crt_graded);
     const SDL_GPUTextureCreateInfo ti = OutputInfo(w, h);
@@ -4204,7 +4380,12 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                    crt.whole->size() == frame.draws.size() &&
                                    o.view == RasterView::kFinal;
     const uint32_t crt_h = crt.height == 576 ? 576u : 480u;
-    if (crt_on && !EnsureCrtTargets(o.width, o.height, crt_h)) crt_on = false;
+    // RasterOptions::hdr: not a debug view's, nor VR's HUD panel's, whose alpha
+    // is its coverage
+    const bool in_hdr = o.hdr && o.view == RasterView::kFinal && o.part != BackBufferPart::kHud &&
+                        EnsureHdrPipelines();
+    const SDL_GPUTextureFormat want_picture = in_hdr ? kHdrFormat : kColorFormat;
+    if (crt_on && !EnsureCrtTargets(o.width, o.height, crt_h, want_picture)) crt_on = false;
     const bool crt_relaid = crt_on && crt_relaid_wanted;
     // RenderFrameToOutput's 4:3 window: the window frame's alone (not an
     // eye's, a pass's or the world ahead's), `src` of its picture scaled into
@@ -4247,7 +4428,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
     };
     if (!o.width || !o.height || !EnsureTargets(o.width, o.height) ||
-        !EnsureSceneFormat(o.less_banding && wide_supported))
+        !EnsurePictureFormat(want_picture) ||
+        !EnsureSceneFormat(in_hdr                             ? kHdrFormat
+                           : o.less_banding && wide_supported ? kWideFormat
+                                                              : kColorFormat))
         return false;
     if (slot >= 0 && !EnsureOutput(slot,
                                    win_on   ? win.width
@@ -4273,9 +4457,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     const bool kept_buffer = o.post_buffer && o.view == RasterView::kFinal && !hud;
     const bool shows_kept = kept_buffer && ShowsPostBuffer(frame) && post_buffer.tex &&
                             post_buffer.w == width && post_buffer.h == height &&
+                            post_buffer.format == picture_format &&
                             PostBufferFor(frame, post_buffer.game_frame);
     const bool keeps = kept_buffer && ProcKnown(frame) && (frame.proc_cmds & kProcPost) &&
-                       EnsureKept(post_buffer, width, height);
+                       EnsureKept(post_buffer, width, height, picture_format);
     st.shows_kept = shows_kept;
     // RasterOptions::world_ahead: the previous Render (serial is still its)
     // drew this composed post frame's world into the scene target, so draws
@@ -4304,7 +4489,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                    pre_buffer.h == height && PreBufferFor(frame, pre_buffer.game_frame)) {
             world_behind = pre_buffer.tex;
         } else if (o.view == RasterView::kFinal &&
-                   EnsureScratch(pre_scratch, width, height, SceneFormat())) {
+                   EnsureScratch(pre_scratch, width, height, scene_format)) {
             // the world alone: no post-processing, history or MSAA
             RasterOptions po = o;
             po.post = po.trails = po.post_buffer = po.pre_buffer = false;
@@ -4347,7 +4532,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             world_behind = pre_scratch.texture;
         }
     }
-    const bool keeps_pre_now = keeps_pre && EnsureKept(pre_buffer, width, height, SceneFormat());
+    const bool keeps_pre_now = keeps_pre && EnsureKept(pre_buffer, width, height, scene_format);
     const auto walk_start = Clock::now();
     st.plan_setup_ms =
         std::chrono::duration<double, std::milli>(walk_start - render_start).count() - st.pre_ms;
@@ -5499,7 +5684,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // the scissor is the song list's cut (InOverlayCut)
         bool scissor_cut = false;
         uint32_t pass_samples = 1;  // the open pass's targets'
-        bool pass_wide = false;     // the open pass's target is the 16-bit scene
+        SDL_GPUTextureFormat pass_format = kColorFormat;  // and target's
         // native_gpu_draw_profile: the back-buffer draw being drawn has its
         // tag at draw_tags' back
         bool draw_profiled = false;
@@ -5684,7 +5869,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             back_begun = true;
             depth_fresh = clear_depth || depth_cleared;
             pass_samples = ms ? overlay_samples : 1;
-            pass_wide = !ms && !resolved && scene_wide;
+            pass_format = resolved ? picture_format : scene_format;
         };
 
         // a post.hlsl full-screen pass into `target` (w x h) and `second` if
@@ -5811,7 +5996,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                   int k, bool bright) {
                 p.mode = {0, bright ? 1u : 0u, 0, 0};
                 p.half_pixel = {0.5f / float(sw), 0.5f / float(sh), 0, 0};
-                fullscreen(dst, post_w[k], post_h[k], downsample_pipeline, {src}, p);
+                fullscreen(dst, post_w[k], post_h[k],
+                           in_hdr ? hdr.downsample : downsample_pipeline, {src}, p);
             };
             // across into k's spare, then down back into `level`
             auto blur = [&](SDL_GPUTexture* level, int k, const post::float4* across,
@@ -5887,7 +6073,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
             // levels of effects that are off are bound but not read
             MarkTime(cmd, gpu_timing::kComposite);
-            // w: native_less_banding's dither into the 8-bit picture
+            // w: native_less_banding's dither into the 8-bit picture (HDR's is
+            // the gamma pass's)
             p.mode = {0, 0, 0, o.less_banding ? 1u : 0u};
             // The live view's composite also writes the trails' post buffer into
             // the history's other texture, which a post frame makes current
@@ -5898,7 +6085,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (!have_prev) p.flags.x &= ~post::kPostTrails;
                 const int next = history.cur == 0 ? 1 : 0;
                 SDL_GPUTexture* prev = history.tex[1 - next];
-                fullscreen(finished, width, height, composite_history_pipeline,
+                fullscreen(finished, width, height,
+                           in_hdr ? hdr.composite_history : composite_history_pipeline,
                            {scene, scene_depth, post_dof, bloom0, post_bloom[1], post_bloom[2],
                             drawn_now(post_plan.spot_volume), drawn_now(post_plan.spot_density),
                             drawn_now(post_plan.soft), noise, post_velocity, prev},
@@ -5911,7 +6099,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 return;
             }
             p.flags.x &= ~post::kPostTrails;
-            fullscreen(finished, width, height, composite_pipeline,
+            fullscreen(finished, width, height, in_hdr ? hdr.composite : composite_pipeline,
                        {scene, scene_depth, post_dof, bloom0, post_bloom[1], post_bloom[2],
                         drawn_now(post_plan.spot_volume), drawn_now(post_plan.spot_density),
                         drawn_now(post_plan.soft), noise, post_velocity},
@@ -5934,7 +6122,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // HUD panel's (which has no world)
         auto fxaa_pass = [&] {
             if (!o.fxaa || hud || o.view != RasterView::kFinal) return;
-            if (!fxaa_pipeline) {
+            SDL_GPUGraphicsPipeline* const pipeline = in_hdr ? hdr.fxaa : fxaa_pipeline;
+            if (!pipeline) {
                 if (!std::exchange(fxaa_missing_logged, true))
                     REXLOG_WARN("native view gpu: native_fxaa is on, but {}; the picture is "
                                 "drawn without it",
@@ -5960,7 +6149,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
             ct.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
-            SDL_BindGPUGraphicsPipeline(rp, fxaa_pipeline);
+            SDL_BindGPUGraphicsPipeline(rp, pipeline);
             const SDL_GPUTextureSamplerBinding tb{color, linear_sampler};
             SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
             SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
@@ -6123,7 +6312,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 MarkTime(cmd, gpu_timing::kComposite);
                 post::PostPass p{};
                 p.mode = {uint32_t(o.view), 0, 0, o.less_banding ? 1u : 0u};
-                fullscreen(finished, width, height, resolve_pipeline, {scene, scene_depth}, p);
+                fullscreen(finished, width, height, in_hdr ? hdr.resolve : resolve_pipeline,
+                           {scene, scene_depth}, p);
             }
             // FXAA over the venue's finished picture, before the overlay and
             // before the post buffer keeps it (a frame showing that kept one
@@ -6213,7 +6403,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             SDL_GPUGraphicsPipeline* pipeline =
                 shadow_depth ? ShadowDepthPipeline(cull)
                              : Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind, pass_samples,
-                                        -1, pass_wide);
+                                        -1, pass_format);
             if (!pipeline) {
                 st.skipped++;
                 return;
@@ -6304,7 +6494,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // SrcAlpha and SrcAlphaAdd of alpha 0, no depth written: the target
             // stays as it is (the song's dimmer, over the whole overlay)
             const int own_blend = BlendFor(it, o);
-            if (alpha == AlphaMode::kNone && !shadow_depth &&
+            if ((alpha == AlphaMode::kNone || alpha == AlphaMode::kLight) && !shadow_depth &&
                 (own_blend == kBlendSrcAlpha || own_blend == kBlendSrcAlphaAdd) &&
                 !RulesFor(it, o, no_z).write && shade::AlphaZero(sp)) {
                 st.invisible_draws++;
@@ -6435,13 +6625,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // native_view_shader_variants: PSMain's variant for the flags as
             // they stand now, and its maps' samplers
             // (not the HUD panel's coverage: PrewarmHud makes none for them);
-            // multisampled, the overlay's only (AlphaMode::kNone), as Prewarm makes
+            // multisampled, the overlay's only (kNone or kLight), as Prewarm makes
             // or a soft particle's
             const bool soft_unlit =
                 soft && soft_unlit_shader &&
                 (sp.flags.x & shaders::kSoftVariantMask) == shaders::kSoftVariantBits;
             if (o.shader_variants && (kind == PixelKind::kMesh || soft_unlit) &&
-                (pass_samples == 1 || alpha == AlphaMode::kNone) &&
+                (pass_samples == 1 || alpha == AlphaMode::kNone || alpha == AlphaMode::kLight) &&
                 alpha != AlphaMode::kCoverage) {
                 bool shader_filters = false;
                 for (int s : {kSlotDiffuse, kSlotSpecular, kSlotGlow, kSlotNormal, kSlotDetail})
@@ -6454,7 +6644,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (v >= 0) {
                     if (SDL_GPUGraphicsPipeline* p =
                             Pipeline(blend, rules, alpha, cull, kind, pass_samples, v,
-                                     pass_wide)) {
+                                     pass_format)) {
                         pipeline = p;
                         st.variant_draws++;
                         if (draw_profiled) draw_tags.back().variant = true;
@@ -6573,6 +6763,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     std::memcpy(pu.tex_sampler[s >= kSlotNormal ? s - 2 : s], packed_sampler[s],
                                 sizeof(packed_sampler[s]));
             pu.flags[0] = blend == kBlendSrcAlpha || blend == kBlendSrcAlphaAdd ? kPremultiply : 0;
+            if (pass_format == kHdrFormat && (blend == kBlendSrc || blend == kBlendAdd))
+                pu.flags[0] |= kPastWhite;
             // coverage: Src covers whatever the material's alpha
             if (alpha == AlphaMode::kCoverage && blend == kBlendSrc) pu.flags[0] |= kAlphaOne;
             // the panel's glass and Multiply draws (mesh.hlsl's kHudGlass,
@@ -6606,7 +6798,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 hue_rules.write = false;
                 if (SDL_GPUGraphicsPipeline* hue = Pipeline(blend, hue_rules, AlphaMode::kCoverageHue,
                                                             cull, kind, pass_samples, -1,
-                                                            pass_wide)) {
+                                                            pass_format)) {
                     PixelUniforms hu = pu;
                     hu.flags[0] = (hu.flags[0] & ~kHudMultiply) | kHudHue;
                     SDL_BindGPUGraphicsPipeline(pass, hue);
@@ -6646,6 +6838,20 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 SDL_DrawGPUIndexedPrimitives(pass, uint32_t(geom->indices.size() / 3 * 3),
                                              instances, m.first_index, int32_t(m.first_vertex), 0);
             });
+            if (blend == kBlendSubtract && pass_format == kHdrFormat) {
+                // (at its own depth, if it wrote it)
+                const DepthRules floor_rules{RulesFor(it, o, no_z).test, true, false};
+                if (SDL_GPUGraphicsPipeline* floor =
+                        Pipeline(blend, floor_rules, AlphaMode::kFloor, cull, kind, pass_samples, -1,
+                                 pass_format)) {
+                    pu.flags[0] |= kFloor;
+                    SDL_BindGPUGraphicsPipeline(pass, floor);
+                    SDL_PushGPUFragmentUniformData(cmd, 0, &pu, sizeof(pu));
+                    SDL_DrawGPUIndexedPrimitives(pass, uint32_t(geom->indices.size() / 3 * 3),
+                                                 instances, m.first_index, int32_t(m.first_vertex), 0);
+                    SDL_BindGPUGraphicsPipeline(pass, pipeline);
+                }
+            }
             count_draw();
         };
 
@@ -6705,7 +6911,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                         SDL_SetGPUViewport(pass, &v);
                         std::copy(std::begin(vp), std::end(vp), bound_viewport);
                     }
-                    AlphaMode alpha = hud ? AlphaMode::kCoverage : AlphaMode::kNone;
+                    AlphaMode alpha = hud                  ? AlphaMode::kCoverage
+                                      : in_hdr && resolved ? AlphaMode::kLight
+                                                           : AlphaMode::kNone;
                     if (!resolved && WritesSceneAlpha(shade::ShadeOf(frame, it)))
                         alpha = AlphaMode::kScene;
                     // whole-picture overlay camera draws reach the edges
@@ -6794,7 +7002,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 begin_pass(ct, dt);
                 pass_samples = 1;
-                pass_wide = false;
+                pass_format = kColorFormat;
             };
             begin_rt(true);
             for (size_t d = run.first; d < run.end; d++) {
@@ -6976,6 +7184,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // identity
         MarkTime(cmd, gpu_timing::kGamma);
         if (view == 0) window_picture = picture;
+        // the presenter's picture has its light past white in alpha; a 4:3
+        // window's scaling (crt.hlsl), and a picture read back, have none
+        const bool keeps_over = in_hdr && slot >= 0 && !crt_now && !win_on;
         {
             uint8_t lut[3][256];
             if (o.gamma && o.view == RasterView::kFinal && frame.gamma.mode != GammaRamp::kNone) {
@@ -6994,7 +7205,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             ct.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
             // the HUD panel keeps its alpha; every other picture's is 1
-            SDL_BindGPUGraphicsPipeline(rp, hud ? gamma_alpha_pipeline : gamma_pipeline);
+            SDL_BindGPUGraphicsPipeline(rp, hud          ? gamma_alpha_pipeline
+                                            : keeps_over ? hdr.gamma
+                                                         : gamma_pipeline);
             const SDL_GPUTextureSamplerBinding tb{picture, sampler};
             SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
             SDL_PushGPUFragmentUniformData(cmd, 0, packed, sizeof(packed));
@@ -7045,9 +7258,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
                 SDL_EndGPURenderPass(rp);
             };
-            pass(fsr_scaled, fsr_easu_pipeline, fsr_graded,
+            pass(fsr_scaled, keeps_over ? hdr.fsr_easu : fsr_easu_pipeline, fsr_graded,
                  fsr::EasuConstants(fsr_graded_w, fsr_graded_h, fo.w, fo.h));
-            pass(fo.texture, fsr_rcas_pipeline, fsr_scaled, fsr::RcasConstants(o.fsr_sharpness));
+            pass(fo.texture, keeps_over ? hdr.fsr_rcas : fsr_rcas_pipeline, fsr_scaled,
+                 fsr::RcasConstants(o.fsr_sharpness));
         }
 
         // RenderFrame's is read back in the same submission; the presenter's
@@ -7551,11 +7765,11 @@ std::string GpuRenderer::DescribeIndexedDraw(uint32_t before, uint32_t total) {
                        sizes, impl_->draw_log_frame);
 }
 
-void GpuRenderer::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
+void GpuRenderer::Prewarm(uint32_t overlay_samples, bool hud, bool wide, bool in_hdr) {
     // checked without waiting out a frame
     if (impl_->warm) return;
     std::lock_guard lock(impl_->mutex);
-    if (impl_->device && !impl_->warm) impl_->Prewarm(overlay_samples, hud, wide);
+    if (impl_->device && !impl_->warm) impl_->Prewarm(overlay_samples, hud, wide, in_hdr);
 }
 
 bool GpuRenderer::Idle(const RasterOptions& options) {
@@ -7614,7 +7828,8 @@ bool GpuRenderer::Draw(const FrameCapture& frame, const RasterOptions& options, 
                        std::vector<uint32_t>* rgba, GpuStats& stats) {
     if (!impl_->device) return false;
     // before the clock starts: device setup, not frame time
-    if (!impl_->warm) impl_->Prewarm(OverlaySamples(options), false, options.less_banding);
+    if (!impl_->warm)
+        impl_->Prewarm(OverlaySamples(options), false, options.less_banding, options.hdr);
     // VR's HUD panel's, once it's first drawn (`vr` turned on in game)
     if (options.part == BackBufferPart::kHud && !impl_->hud_warm)
         impl_->PrewarmHud(OverlaySamples(options));

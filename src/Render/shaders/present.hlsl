@@ -38,6 +38,15 @@ float4 PSPresent(PresentIn i) : SV_Target0 {
     return float4(frame_tex.SampleLevel(frame_sampler, p / rect.zw, 0.0).rgb * keep, 1.0);
 }
 
+// PSPresent keeping the frame's alpha, native_hdr's light past white
+// (hdr_model.hlsli)
+float4 PSPresentHdr(PresentIn i) : SV_Target0 {
+    const float2 p = i.pos.xy - rect.xy;
+    if (any(p < 0.0) || any(p >= rect.zw)) return float4(0.0, 0.0, 0.0, 1.0);
+    if (frame_size.z != 0.0) return frame_tex.Load(int3(int2(p), 0));
+    return frame_tex.SampleLevel(frame_sampler, p / rect.zw, 0.0);
+}
+
 // VR's eyes into a typed sRGB swapchain image (xr_present.cpp), which encodes
 // what it's given: the picture's bytes are display values already, so they
 // go in decoded, for the target to give them back

@@ -19,6 +19,7 @@
 #define POST_IN(T) T
 #include "post_params.hlsli"
 #include "post_model.hlsli"
+#include "dither.hlsli"
 
 // t0 the source (scene colour, alpha the bloom weight, or a downsample/blur
 // level); t1 the scene's depth (kNearW / w, 0 where nothing drew); t2 DOF;
@@ -84,16 +85,10 @@ float DepthViewGrey(float depth) {
 
 float2 PixelUv(PostIn i) { return i.pos.xy * params.target.zw; }
 
-// native_less_banding (mode.w, the composite's and the resolve's): up to a
-// level of 8 bits added or taken away, triangular (two interleaved-gradient
-// noises of the pixel), so a smooth gradient rounds to a fine mix of the two
-// levels around it rather than to steps; the same pattern every frame
+// native_less_banding (mode.w, the composite's and the resolve's)
 float3 Dithered(float2 pos, float3 c) {
     if (params.mode.w == 0u) return c;
-    const float a = frac(52.9829189 * frac(dot(pos, float2(0.06711056, 0.00583715))));
-    const float b = frac(52.9829189 * frac(dot(pos + float2(113.0, 59.0),
-                                                 float2(0.06711056, 0.00583715))));
-    return saturate(c + (a + b - 1.0) / 255.0);
+    return DitherTo8(pos, c);
 }
 
 float4 PSResolve(PostIn i) : SV_Target0 {
@@ -194,6 +189,11 @@ float3 CompositeAt(PostIn i, out float alpha) {
             scene = acc * kVelocityNorm;
         }
     }
+#ifdef POST_HDR
+    // the rest is worked out from what an 8-bit scene would hold
+    post_over = max(scene.rgb - 1.0, 0.0);
+    scene = saturate(scene);
+#endif
     const float depth = GameDepth(params, depth_tex.Load(at) / kNearW);
     float4 dof = 0.0;
     if ((f & kPostDof) != 0u) dof = dof_tex.SampleLevel(dof_sampler, uv, 0);

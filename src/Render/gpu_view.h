@@ -735,8 +735,10 @@ class GpuRenderer {
     // on, so the first frames don't wait. Later pipelines are logged
     // ("pipeline made after warm-up"). With `hud` (the `vr` setting), VR's
     // HUD panel's too, which a first HUD frame otherwise makes.
-    // `wide`: native_less_banding's 16-bit scene's pipelines too
-    void Prewarm(uint32_t overlay_samples, bool hud = false, bool wide = false);
+    // `wide`: native_less_banding's 16-bit scene's pipelines too; `in_hdr`:
+    // native_hdr's
+    void Prewarm(uint32_t overlay_samples, bool hud = false, bool wide = false,
+                 bool in_hdr = false);
     // The worker, waiting for a capture, once Prewarm has run. The first
     // time it grows SDL_gpu's Direct3D 12 pools (command buffers and their
     // fences, uniform buffers, descriptor heap pairs) to what a song's

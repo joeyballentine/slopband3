@@ -15,6 +15,7 @@
 #include "src/Render/fsr_model.h"
 #include "src/Render/gpu_skip.h"
 #include "src/Render/gpu_view.h"
+#include "src/Render/hdr_present.h"
 #include "src/Render/png_writer.h"
 #include "src/Render/post_model.h"
 #include "src/Render/present_model.h"
@@ -1339,6 +1340,8 @@ class Renderer {
                 pipeline = REXCVAR_GET(native_present_pipeline);
                 o.gpu_no_wait = pipeline || upload_pipe;
                 o.output_readback = upload_pipe;
+                // uploaded pictures are blended by their alpha
+                o.hdr = zero_copy && hdr::Showing();
                 o.world_period = pacing::WorldPeriod();
                 // not in menus: textures kept from them into a song kept the
                 // texture arrays from ever emptying
@@ -1822,6 +1825,7 @@ class Renderer {
         vr::EyeCamsOf(layout, eo.eye_cams, RasterOptions::kEyeCams);
         eo.gpu_no_wait = true;
         eo.output_readback = false;
+        eo.hdr = false;  // the window's picture is an eye's, the headset's SDR
         eo.gpu_draw_profile = false;
         eo.overlay_edge[0] = eo.overlay_edge[1] = 1.0f;
         eo.overlay_cut[0] = eo.overlay_cut[1] = 0.0f;
@@ -2975,7 +2979,8 @@ class D3D12Present {
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
         pd.pRootSignature = root_.Get();
         pd.VS = {kPresentVertexDxbc, sizeof(kPresentVertexDxbc)};
-        pd.PS = {kPresentPixelDxbc, sizeof(kPresentPixelDxbc)};
+        // the output's alpha is 1 unless RasterOptions::hdr
+        pd.PS = {kPresentPixelHdrDxbc, sizeof(kPresentPixelHdrDxbc)};
         pd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         pd.SampleMask = UINT_MAX;
         pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
@@ -3256,7 +3261,7 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         // make pipelines now rather than stall the worker's first frame
         if (UpdateGpu())
             GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr),
-                                       REXCVAR_GET(native_less_banding));
+                                       REXCVAR_GET(native_less_banding), REXCVAR_GET(native_hdr));
         const bool zero_copy = ChoosePath();
         // size from the window, as a paint may be long in coming (minimized)
         const uint32_t w = window_ ? window_->GetActualPhysicalWidth() : 0;

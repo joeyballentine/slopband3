@@ -45,6 +45,12 @@ In Settings > Display and Settings > Graphics:
   (`native_fsr_sharpness`, 90%) sets how much. A 4:3 window, VR and the CRT output keep their own
   scaling. Windows needs the FSR shaders built for Direct3D 12 (`tools/shaders/build_shaders.py
   fsr.hlsl`); a build without them logs `native_fsr: no FSR` and stretches as before.
+- **HDR** (`native_hdr`, off; Windows, not with the emulated GPU running too): on a display that
+  Windows has in HDR, shows the stage lights, note hits and glows that Rock Band 3 clips at white
+  brighter than white. The rest keeps its SDR look. **HDR white level**
+  (`native_hdr_white`) and **HDR peak brightness** (`native_hdr_peak`) follow Windows' SDR content
+  brightness and the display's own peak unless set. **HDR** applies from the next start, the
+  levels at once. A 4:3 window has no highlights.
 - **Bloom, depth of field, motion blur** (`native_post_effects`, on), and with it on each of them
   alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
   blur** (`native_motion_blur`), all on.

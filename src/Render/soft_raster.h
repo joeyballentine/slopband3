@@ -187,6 +187,10 @@ struct RasterOptions {
     // backend's), and the composite and resolve dithered into the 8-bit
     // picture (post.hlsl's mode.w)
     bool less_banding = false;
+    // native_hdr on a display in HDR: the scene and the picture drawn in
+    // floating point, the output's alpha how far past white each pixel's light
+    // went (shaders/hdr_model.hlsli; the GPU backend's, on Direct3D 12)
+    bool hdr = false;
     // native_soft_shadows: shadow maps drawn at shadow_scale filtered over
     // the game's texels, as soft as at its size (the GPU backend's
     // mesh.hlsl, ShadeParams::flags.zw)

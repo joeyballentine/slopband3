@@ -916,6 +916,8 @@ const std::set<std::string> kNativeRows = {
     "native_supersampling",     "native_fxaa",             "native_flare_occlusion",
     "native_less_banding",      "native_soft_shadows",     "native_per_pixel_lighting",
     "native_fsr",               "vr"};
+// with the emulated GPU running too, the window is its presenter's
+const std::set<std::string> kNativeAloneRows = {"native_hdr"};
 const std::set<std::string> kEmulatedRows = {"resolution_scale", "swap_post_effect",
                                              "anisotropic_override", "vsync"};
 
@@ -928,7 +930,7 @@ std::set<std::string> Union(std::initializer_list<std::set<std::string>> sets) {
 }  // namespace
 
 TEST_CASE("Display and Graphics show each group only for the renderers it applies to") {
-    CHECK(GraphicsTab("native").Shown() == Union({kEveryRenderer, kNativeRows}));
+    CHECK(GraphicsTab("native").Shown() == Union({kEveryRenderer, kNativeRows, kNativeAloneRows}));
     // the emulated GPU alone has Picture shape's two (with the native renderer it's Fill's row)
     CHECK(GraphicsTab("emulated").Shown() == Union({kEveryRenderer, kEmulatedRows, {"present_letterbox"}}));
     // both: everything (what the emulated GPU does while the native picture

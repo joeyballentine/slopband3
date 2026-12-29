@@ -54,6 +54,7 @@
 
 #include "src/Hooks/frame_pacing.h"
 #include "src/Launcher/launcher_platform.h"
+#include "src/Render/hdr_present.h"
 #include "src/Render/query_answers.h"
 #include "src/Render/sync_gpu/sync_monitor.h"
 #include "src/settings.h"
@@ -433,6 +434,7 @@ X_STATUS Band3GraphicsSystem::SetupPresentation(rex::ui::WindowedAppContext*) {
                      "present with");
         return X_STATUS_UNSUCCESSFUL;
     }
+    if (REXCVAR_GET(native_hdr)) hdr::Install(provider->GetDXGIFactory(), provider->GetDevice());
     std::unique_ptr<rex::ui::Presenter> presenter = provider->CreatePresenter(OnHostGpuLoss);
     if (!presenter) {
         REXLOG_ERROR("sync gpu: couldn't make the Direct3D 12 presenter");

@@ -10,7 +10,8 @@ gamma.hlsl, mips.hlsl, enhance.hlsl and fsr.hlsl twice each: DXBC (fxc, shader m
 src/Render/shaders/mesh_shaders.gen.h, post_shaders.gen.h and the others'
 <name>_shaders.gen.h with the bytes, so building band3 needs none of these tools.
 present.hlsl, the native renderer's picture drawn on the SDK presenter's own
-Direct3D 12 command list, is DXBC alone, into present_shaders.gen.h.
+Direct3D 12 command list, and hdr.hlsl and hdr_mesh.hlsl, native_hdr's, are DXBC
+alone, into <name>_shaders.gen.h: naming only those needs no Vulkan SDK.
 Run it after changing a shader and check in the headers; name shader files to
 compile those alone and leave the other headers as they are. --spirv-only, where
 there's no fxc (Linux), compiles the SPIR-V alone and keeps each header's DXBC
@@ -210,12 +211,30 @@ SHADERS = [
     ("present.hlsl", "present_shaders.gen.h", [
         ("kPresentVertex", "VSPresent", "vs_5_1", None, None),
         ("kPresentPixel", "PSPresent", "ps_5_1", None, None),
+        ("kPresentPixelHdr", "PSPresentHdr", "ps_5_1", None, None),
         # VR's eyes into a typed sRGB swapchain (xr_present.cpp)
         ("kPresentPixelLinear", "PSPresentLinear", "ps_5_1", None, None),
         # VR's HUD panel into its quad layer's image, alpha kept
         ("kPresentPixelHud", "PSPresentHud", "ps_5_1", None, None),
         ("kPresentPixelHudLinear", "PSPresentHudLinear", "ps_5_1", None, None),
     ]),
+    # native_hdr's (Windows): DXBC alone
+    ("hdr.hlsl", "hdr_shaders.gen.h", [
+        ("kDownsampleHdrPixel", "PSDownsampleHdr", "ps_5_1", None, None, ["HDR_POST"]),
+        ("kResolveHdrPixel", "PSResolveHdr", "ps_5_1", None, None, ["HDR_POST"]),
+        ("kCompositeHdrPixel", "PSCompositeHdr", "ps_5_1", None, None, ["HDR_POST"]),
+        ("kCompositeHistoryHdrPixel", "PSCompositeHistoryHdr", "ps_5_1", None, None, ["HDR_POST"]),
+        ("kOverlayStartHdrPixel", "PSOverlayStartHdr", "ps_5_1", None, None, ["HDR_POST"]),
+        ("kGammaHdrPixel", "PSGammaHdr", "ps_5_1", None, None, ["HDR_GAMMA"]),
+        ("kFsrEasuHdrPixel", "PSFsrEasuHdr", "ps_5_1", None, None, ["HDR_FSR"]),
+        ("kFsrRcasHdrPixel", "PSFsrRcasHdr", "ps_5_1", None, None, ["HDR_FSR"]),
+        ("kHdrOutputPixel", "PSHdrOutput", "ps_5_1", None, None, ["HDR_OUTPUT"]),
+    ]),
+    # and mesh.hlsl's PSMain and its variants into a floating point target
+    ("hdr_mesh.hlsl", "hdr_mesh_shaders.gen.h",
+     [("kHdrMeshPixel", "PSMain", "ps_5_1", None, None)]
+     + [("kHdrMeshPixel" + stem.removeprefix("kMeshPixel"), entry, fxc, None, None, defines)
+        for stem, entry, fxc, _, _, defines in mesh_variant_stages()]),
 ]
 
 
@@ -313,17 +332,18 @@ def main():
     args = [a for a in args if a != "--spirv-only"]
     fxc = None if spirv_only else find_tool("FXC", ["fxc"], [
         "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/fxc.exe"])
-    sdk = vulkan_sdk_bins()
-    dxc = find_tool("DXC", ["dxc"], [os.path.join(b, "dxc" + exe) for b in sdk])
-    spirv_val = find_tool("SPIRV_VAL", ["spirv-val"],
-                          [os.path.join(b, "spirv-val" + exe) for b in sdk])
-    spirv_cross = find_tool("SPIRV_CROSS", ["spirv-cross"],
-                            [os.path.join(b, "spirv-cross" + exe) for b in sdk])
-
     only = set(args)
     unknown = only - {source_name for source_name, _, _ in SHADERS}
     if unknown:
         sys.exit(f"build_shaders: no shader file {', '.join(sorted(unknown))}")
+    if any(stage[3] for source_name, _, stages in SHADERS
+           if not only or source_name in only for stage in stages):
+        sdk = vulkan_sdk_bins()
+        dxc = find_tool("DXC", ["dxc"], [os.path.join(b, "dxc" + exe) for b in sdk])
+        spirv_val = find_tool("SPIRV_VAL", ["spirv-val"],
+                              [os.path.join(b, "spirv-val" + exe) for b in sdk])
+        spirv_cross = find_tool("SPIRV_CROSS", ["spirv-cross"],
+                                [os.path.join(b, "spirv-cross" + exe) for b in sdk])
     for source_name, header_name, stages in SHADERS:
         if only and source_name not in only:
             continue
@@ -365,7 +385,7 @@ def main():
 
         entries = " and ".join(dict.fromkeys(stage[1] for stage in stages))
         if all(stage[3] is None for stage in stages):
-            what = ["// DXBC (shader model 5.1) for the SDK presenter's Direct3D 12 command list.",
+            what = ["// DXBC (shader model 5.1) alone: Direct3D 12's.",
                     f"// Entry points {entries}."]
         else:
             what = ["// DXBC (shader model 5.1) for SDL_gpu's Direct3D 12 backend, SPIR-V for its",
@@ -393,6 +413,14 @@ def main():
                  f"inline constexpr int kNumMeshVariants = {len(MESH_VARIANTS)};",
                  f"inline constexpr MeshVariantDef kMeshVariantDefs[{max(1, len(rows))}] = {{"]
                 + (rows or ["    {0u, 0u, false, 0u, false, false, nullptr, 0, nullptr, 0},"]) + ["};"]))
+        if source_name == "hdr_mesh.hlsl":
+            arrays.append("\n".join(
+                ["// by mesh_shaders.gen.h's kMeshVariantDefs' order",
+                 "struct HdrMeshVariantDef {", "    const unsigned char* dxbc;",
+                 "    unsigned long long dxbc_size;", "};",
+                 f"inline constexpr HdrMeshVariantDef kHdrMeshVariantDefs[{len(MESH_VARIANTS)}] = {{"]
+                + [f"    {{kHdrMeshPixelVariant{i}Dxbc, sizeof(kHdrMeshPixelVariant{i}Dxbc)}},"
+                   for i in range(len(MESH_VARIANTS))] + ["};"]))
         header = "\n".join([
             f"// Generated by tools/shaders/build_shaders.py from {source_name}; don't edit.",
             *what,

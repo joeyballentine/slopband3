@@ -91,6 +91,13 @@ static const uint kAlphaOne = 2;
 static const uint kHudGlass = 4;
 static const uint kHudMultiply = 8;
 static const uint kHudHue = 16;
+#ifdef HDR_TARGET
+// a Src or Add draw: its light past white is kept (a target of 0-1 would clip
+// their sum all the same)
+static const uint kPastWhite = 32;
+// a Subtract draw's second pass, taking what it left below 0 back up to it
+static const uint kFloor = 64;
+#endif
 
 VK_BINDING(0, 3) cbuffer PixelUniforms : register(b0, space3) {
     ShadeParams ps_shade;
@@ -472,6 +479,13 @@ float4 MeshColor(PixelIn i, out float transmit) {
 
 float4 FinishMesh(float4 c, float transmit) {
     if (AlphaCut(PixelShade(), c.a)) discard;
+#ifdef HDR_TARGET
+    if ((pixel_flags.x & kFloor) != 0u) return 0.0;
+    // a floating point target clamps nothing, nor drops a NaN (max does)
+    c.a = saturate(c.a);
+    c.rgb = min(max(c.rgb, 0.0),
+                (pixel_flags.x & kPastWhite) != 0u ? 1.0 + kHdrMaxOver : 1.0);
+#endif
     if ((pixel_flags.x & kHudHue) != 0u) return float4(HudMultiplyHue(c.rgb), 0.0);
     if ((pixel_flags.x & kHudMultiply) != 0u) c.a = 1.0 - HudTransmit(c.rgb);
     // the glass's own alpha, before its colour is scaled by it
