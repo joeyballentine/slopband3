@@ -25,6 +25,9 @@
 #define SPOT_IN(T) T
 #include "spot_params.hlsli"
 #include "spot_model.hlsli"
+#ifdef SHADE_GEM
+#include "gem.hlsli"
+#endif
 
 // Milo's matrices are row vectors (v' = v * M); row_major needs no transpose.
 VK_BINDING(0, 1) cbuffer VertexUniforms : register(b0, space1) {
@@ -112,6 +115,9 @@ VK_BINDING(0, 3) cbuffer PixelUniforms : register(b0, space3) {
     uint4 pixel_flags;
     // PackSampler's, in tex_layer's order
     uint4 tex_samp[8];
+    // with kShadeGem: scene_capture.h's GemKind, its motion's time
+    uint gem_kind;
+    float gem_seconds;
 };
 
 // For PSSpotCone, which still takes its texture and alpha cut from
@@ -281,7 +287,8 @@ static const uint kSampleHardware = 1u << 12;
 // PSMain's variants (gpu_view.cpp's kMeshVariants), compiled with defines:
 // flags.x's SHADE_FIXED_MASK bits are SHADE_FIXED_BITS', and with
 // SHADE_HW_FILTER every filtered map is kSampleHardware's, so the shader's own
-// filtering goes. Without them, the general PSMain.
+// filtering goes. SHADE_GEM, in kShadeGem's variant alone, adds gem.hlsli.
+// Without them, the general PSMain.
 #ifndef SHADE_FIXED_MASK
 #define SHADE_FIXED_MASK 0
 #endif
@@ -501,7 +508,15 @@ float4 FinishMesh(float4 c, float transmit) {
 
 float4 PSMain(PixelIn i) : SV_Target0 {
     float transmit;
-    const float4 c = MeshColor(i, transmit);
+    float4 c = MeshColor(i, transmit);
+#ifdef SHADE_GEM
+    const float3 colour = Texel(tex, GemColourUv(i.uv), tex_layer[0].x, tex_size[0].xy).rgb;
+    if (gem_kind == kGemGlow)
+        c.rgb = GemGlow(colour, i.uv);
+    else
+        c.rgb = AnimatedGem(gem_kind, c.rgb, colour, i.uv, fwidth(i.uv), normalize(i.nrm),
+                            normalize(ps_shade.eye.xyz - i.wpos), gem_seconds);
+#endif
     return FinishMesh(c, transmit);
 }
 

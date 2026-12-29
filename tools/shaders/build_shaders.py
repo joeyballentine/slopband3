@@ -2,8 +2,8 @@
 
   python tools/shaders/build_shaders.py [--spirv-only] [present.hlsl ...]
 
-Compiles src/Render/shaders/mesh.hlsl (and the shade*.hlsli and spot*.hlsli it
-includes), post.hlsl (and the post*.hlsli it includes), velocity.hlsl,
+Compiles src/Render/shaders/mesh.hlsl (and the shade*.hlsli, spot*.hlsli and
+gem.hlsli it includes), post.hlsl (and the post*.hlsli it includes), velocity.hlsl,
 gamma.hlsl, mips.hlsl, enhance.hlsl and fsr.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
 (dxc) for its Vulkan backend, checks the SPIR-V (spirv-val, and spirv-cross
 --reflect for the descriptor sets SDL_gpu expects), and writes
@@ -51,7 +51,12 @@ TESTED = (0x1e, True, False)  # Src, Add, SrcAlpha and SrcAlphaAdd
 OPAQUE = (0x02, True, True)  # Src
 FADED = (0x1c, False, False)  # Add, SrcAlpha and SrcAlphaAdd
 FADED_TESTED = (0x1c, True, False)
+GEM = (0x18, False, False)  # SrcAlpha, and SrcAlphaAdd for their glow
+SHADE_GEM = 0x80000000  # kShadeGem
 MESH_VARIANTS = [
+    # native_animated_gems' notes: as the track's gems, the last one below, with
+    # gem.hlsli. First, as those draws fit that one too
+    (0xf7d40019, SHADE_GEM | 0x00000001, False, GEM),
     # Without the alpha cut (0x20000), so without a discard: the GPU can then
     # test depth before it shades, and shade nothing hidden. The first five as
     # the ones with it, below
@@ -97,6 +102,8 @@ def mesh_variant_stages():
         defines = [f"SHADE_FIXED_MASK={mask}", f"SHADE_FIXED_BITS={bits}"]
         if hw:
             defines.append("SHADE_HW_FILTER=1")
+        if bits & SHADE_GEM:
+            defines.append("SHADE_GEM=1")
         # a variant may leave maps out: its bindings are some of PSMain's
         stages.append((f"kMeshPixelVariant{n}", "PSMain", "ps_5_1", "ps_6_0",
                        MESH_PIXEL_BINDINGS, defines))

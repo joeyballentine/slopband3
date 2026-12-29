@@ -26,7 +26,7 @@
 //   SHAD  shade states field by field, with the register list and map count
 //         they were saved with, matched by register on load
 //   DRAW  draws; v2 adds the cull mode (v1: no culling), v3 the draw mode
-//         (older: all 0, the colour pass)
+//         (older: all 0, the colour pass), v4 GemKind (older: none)
 //   PASS  passes
 //   POST  PostParams and PostConsts (post_params.h), each as size + bytes
 //   GAMA  gamma ramp (gamma_ramp.h): mode, 256-entry table, PWL ramp
@@ -83,7 +83,7 @@ constexpr uint32_t kFrameVersion = 1;
 constexpr uint32_t kGeometryVersion = 2;
 constexpr uint32_t kTexturesVersion = 1;
 constexpr uint32_t kShadesVersion = 1;
-constexpr uint32_t kDrawsVersion = 3;
+constexpr uint32_t kDrawsVersion = 4;
 constexpr uint32_t kPassesVersion = 1;
 constexpr uint32_t kPostVersion = 1;
 constexpr uint32_t kGammaVersion = 1;
@@ -545,6 +545,7 @@ bool SaveCapture(const std::string& path, const FrameCapture& fc) {
         w.Put<int32_t>(d.mip_level);
         w.Put<uint8_t>(d.cull);
         w.Put<uint8_t>(d.draw_mode);
+        w.Put<uint8_t>(uint8_t(d.gem));
     }
     w.End(sec);
 
@@ -810,6 +811,7 @@ std::shared_ptr<FrameCapture> LoadCapture(const std::string& path) {
                 d.mip_level = r.Get<int32_t>();
                 if (version >= 2) d.cull = r.Get<uint8_t>();
                 if (version >= 3) d.draw_mode = r.Get<uint8_t>();
+                if (version >= 4) d.gem = GemKind(r.Get<uint8_t>());
                 if (!r.ok) return nullptr;
             }
             have_draws = true;

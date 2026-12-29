@@ -520,6 +520,8 @@ struct OpenPass {
 };
 
 struct State {
+    // each gem mesh's glow while a draw has it, which keeps the mesh too
+    std::unordered_map<const Geometry*, std::weak_ptr<const Geometry>> glows;
     std::shared_ptr<FrameCapture> building = std::make_shared<FrameCapture>();
     uint32_t cam = 0;
     bool cam_backbuffer = false;
@@ -1383,6 +1385,26 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
         true);
 }
 
+// whether a guest object has this name
+bool NameIs(const Guest& g, uint32_t obj, std::string_view name) {
+    const uint32_t p = g.U32(obj + kObj_Name);
+    if (p < 0x10000u || p >= 0xF0000000u) return false;
+    for (uint32_t i = 0; i < name.size(); i++)
+        if (g.U8(p + i) != uint8_t(name[i])) return false;
+    return g.U8(p + uint32_t(name.size())) == 0;
+}
+
+// DrawItem::gem, by the names of the diffuse texture (a gem skin keeps them)
+// and the material
+GemKind GemKindOf(const Guest& g, uint32_t tex, uint32_t mat) {
+    if (NameIs(g, tex, "prism_gems.tex"))
+        return NameIs(g, mat, "prism_mat_kick.mat") ? GemKind::kKick : GemKind::kGem;
+    if (NameIs(g, tex, "prism_gems_hopo.tex")) return GemKind::kHopo;
+    if (NameIs(g, tex, "gem_cymbal_diffuse.tex")) return GemKind::kCymbal;
+    if (NameIs(g, tex, "prism_gem_keyboard_style.tex")) return GemKind::kKey;
+    return GemKind::kNone;
+}
+
 // a draw of `geometry` with material `mat` for the current camera;
 // sample_texture false for a mip downsample (its texture is the target);
 // blur and default_mat as CaptureShade
@@ -1407,6 +1429,7 @@ DrawItem MakeItem(const Guest& g, State& s, Sink& sink, uint32_t mat, uint32_t o
     Lap(s, CaptureProfile::kStepItem);
     if (tex && sample_texture && sink.draw_mode != kDrawModeShadowDepth)
         item.tex = CaptureTexture(g, s, sink, tex);
+    if (item.tex) item.gem = GemKindOf(g, tex, mat);
     item.shade = CaptureShade(g, s, sink, mat, blur, default_mat);
     return item;
 }
@@ -1714,6 +1737,32 @@ void CaptureFurShell(const Guest& g, State& s, Sink& sink, uint32_t mesh, uint32
     PushDraw(s, sink, std::move(item));
 }
 
+// the glow under a gem, `gem` being its own draw, which comes after
+DrawItem GlowItem(State& s, const DrawItem& gem) {
+    std::weak_ptr<const Geometry>& kept = s.glows[gem.geom.get()];
+    std::shared_ptr<const Geometry> geometry = kept.lock();
+    if (!geometry) {
+        auto deferred = std::make_shared<DeferredGeometry>();
+        deferred->faces = true;
+        deferred->glow_of = gem.geom;
+        auto made = std::make_shared<Geometry>();
+        made->deferred = std::move(deferred);
+        kept = geometry = std::move(made);
+        s.profile.allocs++;
+    }
+    DrawItem glow = gem;
+    glow.geom = std::move(geometry);
+    glow.gem = GemKind::kGlow;
+    glow.blend = 4;   // kBlendSrcAlphaAdd
+    glow.z_mode = 2;  // kZModeTransparent
+    glow.cull = 0;
+    return glow;
+}
+
+bool Glows(const DrawItem& item, uint32_t pass) {
+    return item.gem != GemKind::kNone && !pass && REXCVAR_GET(native_animated_gems);
+}
+
 // One material pass of DxMesh::DrawShowing (rb3-xenon rnddx9/Mesh.cpp):
 // SelectConfig(mat) then DrawFaces, per material and NextPass (`pass` 0 the
 // first). `mat` null for none; `drawn` false if DrawShowing drew no pass.
@@ -1770,6 +1819,7 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
     }
     if (default_mat && DiagLog(s.logged_no_mat))
         LogNoMaterial(g, s, *sink, item, "a mesh's pass");
+    if (Glows(item, pass)) PushDraw(s, *sink, GlowItem(s, item));
     PushDraw(s, *sink, std::move(item));
 }
 
@@ -1794,13 +1844,18 @@ void CaptureMultiMesh(uint8_t* base, uint32_t multimesh, uint32_t mat, uint32_t 
         LogNoMaterial(g, s, *sink, proto, "a multimesh's pass");
     // std::list with its sentinel node inline: next at +0, the Instance at +8
     const uint32_t head = multimesh + kMultiMesh_Instances;
-    uint32_t n = 0;
-    for (uint32_t node = g.U32(head); node && node != head && n < kMaxInstances;
-         node = g.U32(node), n++) {
-        DrawItem item = proto;
-        item.world = ReadXfm(g, node + 8);
-        PushDraw(s, *sink, std::move(item));
-    }
+    const auto push = [&](const DrawItem& instance) {
+        uint32_t n = 0;
+        for (uint32_t node = g.U32(head); node && node != head && n < kMaxInstances;
+             node = g.U32(node), n++) {
+            DrawItem item = instance;
+            item.world = ReadXfm(g, node + 8);
+            PushDraw(s, *sink, std::move(item));
+        }
+        return n;
+    };
+    if (Glows(proto, pass)) push(GlowItem(s, proto));
+    const uint32_t n = push(proto);
     sink->fc.multimesh_instances += n;
 }
 

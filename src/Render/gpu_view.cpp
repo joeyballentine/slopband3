@@ -215,8 +215,12 @@ struct PixelUniforms {
     uint32_t flags[4];
     // sample_model.h's PackSampler, in tex_layer's order
     uint32_t tex_sampler[8][4];
+    // with kShadeGem: the GemKind, RasterOptions::gem_seconds
+    uint32_t gem_kind;
+    float gem_seconds;
+    uint32_t pad[2];
 };
-static_assert(sizeof(PixelUniforms) == sizeof(shade::ShadeParams) + 304);
+static_assert(sizeof(PixelUniforms) == sizeof(shade::ShadeParams) + 320);
 
 // mesh.hlsl's pixel_flags.x
 enum : uint32_t {
@@ -6626,13 +6630,15 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // they stand now, and its maps' samplers
             // (not the HUD panel's coverage: PrewarmHud makes none for them);
             // multisampled, the overlay's only (kNone or kLight), as Prewarm makes
-            // or a soft particle's
+            // or a soft particle's; or an animated gem's, which only its variant draws
+            const bool animated_gem = (sp.flags.x & shade::kShadeGem) != 0;
             const bool soft_unlit =
                 soft && soft_unlit_shader &&
                 (sp.flags.x & shaders::kSoftVariantMask) == shaders::kSoftVariantBits;
-            if (o.shader_variants && (kind == PixelKind::kMesh || soft_unlit) &&
-                (pass_samples == 1 || alpha == AlphaMode::kNone || alpha == AlphaMode::kLight) &&
-                alpha != AlphaMode::kCoverage) {
+            if (animated_gem ||
+                (o.shader_variants && (kind == PixelKind::kMesh || soft_unlit) &&
+                 (pass_samples == 1 || alpha == AlphaMode::kNone || alpha == AlphaMode::kLight) &&
+                 alpha != AlphaMode::kCoverage)) {
                 bool shader_filters = false;
                 for (int s : {kSlotDiffuse, kSlotSpecular, kSlotGlow, kSlotNormal, kSlotDetail})
                     if (tex[s].texture && (packed_sampler[s][0] & kSampleFiltered) &&
@@ -6762,6 +6768,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (tex[s].texture)
                     std::memcpy(pu.tex_sampler[s >= kSlotNormal ? s - 2 : s], packed_sampler[s],
                                 sizeof(packed_sampler[s]));
+            if (animated_gem) {
+                pu.gem_kind = uint32_t(it.gem);
+                pu.gem_seconds = o.gem_seconds;
+            }
             pu.flags[0] = blend == kBlendSrcAlpha || blend == kBlendSrcAlphaAdd ? kPremultiply : 0;
             if (pass_format == kHdrFormat && (blend == kBlendSrc || blend == kBlendAdd))
                 pu.flags[0] |= kPastWhite;

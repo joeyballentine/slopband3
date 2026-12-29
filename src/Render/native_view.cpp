@@ -1295,6 +1295,7 @@ class Renderer {
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
+                AnimatedGemsFor(o);
                 // drawn frame after frame, so these have the frames before
                 o.trails = true;
                 o.post_history = &post_history_;
@@ -3580,6 +3581,13 @@ void CameraEffectsFor(RasterOptions& o) {
                                     REXCVAR_GET(native_depth_of_field), motion_blur);
     // no motion blur, no velocity pass (and its object meshes)
     o.velocity = on && motion_blur;
+}
+
+void AnimatedGemsFor(RasterOptions& o) {
+    static const auto start = std::chrono::steady_clock::now();
+    o.animated_gems = REXCVAR_GET(native_animated_gems);
+    o.gem_seconds =
+        std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }
 
 std::string NativePresentedPicture(std::vector<uint32_t>& rgba, uint32_t& width,

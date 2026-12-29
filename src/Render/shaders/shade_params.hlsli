@@ -52,6 +52,9 @@ static const uint kShadeRefractMap = 536870912u;
 // a fur shell (kFurShader), lit per vertex: s12, which cuts the hairs, in the
 // glow map's slot (kShadeGlow)
 static const uint kShadeFur = 1073741824u;
+// native_animated_gems: a note's glass as gem.hlsli draws it (the GPU
+// backend's alone, by the variant of PSMain with this bit)
+static const uint kShadeGem = 2147483648u;
 
 // Register names are the game shaders' (kShadeRegs), PS unless VS is said.
 struct ShadeParams {

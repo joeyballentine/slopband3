@@ -1028,7 +1028,9 @@ void DrawOne(const DrawItem& it, int32_t index, const ShadeState* state, const R
 }
 
 bool Drawable(const DrawItem& it) {
-    return it.geom && !it.geom->verts.empty() && it.geom->indices.size() >= 3;
+    // the glow is the GPU backend's, as is the plasma
+    return it.gem != GemKind::kGlow && it.geom && !it.geom->verts.empty() &&
+           it.geom->indices.size() >= 3;
 }
 
 // A DrawRect blur (shader 1: c31.. tap uv offsets, c47.. per-channel

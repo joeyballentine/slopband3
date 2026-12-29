@@ -91,6 +91,7 @@ REXCVAR_DECLARE(int32_t, native_hdr_white);
 REXCVAR_DECLARE(int32_t, native_hdr_peak);
 REXCVAR_DECLARE(bool, native_soft_shadows);
 REXCVAR_DECLARE(bool, native_per_pixel_lighting);
+REXCVAR_DECLARE(bool, native_animated_gems);
 REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
 REXCVAR_DECLARE(bool, native_bloom);

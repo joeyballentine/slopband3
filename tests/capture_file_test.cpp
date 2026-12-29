@@ -813,12 +813,13 @@ TEST_CASE("a capture keeps its post-processing, and one from before has none") {
     CHECK(back->post_consts.c24[1] == -3.5f);
 }
 
-TEST_CASE("a capture keeps each draw's cull and draw modes; one from before has none") {
+TEST_CASE("a capture keeps each draw's cull and draw modes and gem kind; one from before has none") {
     FrameCapture fc = MakePassFrame();
     fc.draws[3].cull = kCullBack;                   // D3DCULL_CW, RndMat's cull
     fc.draws[4].cull = kCullBack | kCullFrontIsCw;  // D3DCULL_CCW, a reflection's
     fc.draws[1].draw_mode = kDrawModeShadowDepth;
     fc.draws[2].draw_mode = kDrawModeShadowCasters;
+    fc.draws[3].gem = GemKind::kCymbal;
     const std::string path = TempPath("band3_capture_file_cull_test.cap");
     REQUIRE(SaveCapture(path, fc));
     auto back = LoadCapture(path);
@@ -827,18 +828,20 @@ TEST_CASE("a capture keeps each draw's cull and draw modes; one from before has 
     for (size_t i = 0; i < fc.draws.size(); i++) {
         CHECK(back->draws[i].cull == fc.draws[i].cull);
         CHECK(back->draws[i].draw_mode == fc.draws[i].draw_mode);
+        CHECK(back->draws[i].gem == fc.draws[i].gem);
     }
 
-    // DRAW as older builds wrote it: version 2 without each draw's draw mode
-    // at its end, version 1 without its cull mode before that either
+    // DRAW as older builds wrote it: version 3 without each draw's gem kind at
+    // its end, version 2 without its draw mode before that, version 1 without
+    // its cull mode either
     const std::vector<uint8_t> saved = ReadAll(path);
-    for (uint8_t version : {uint8_t(2), uint8_t(1)}) {
+    for (uint8_t version : {uint8_t(3), uint8_t(2), uint8_t(1)}) {
         CAPTURE(int(version));
         std::vector<uint8_t> data = saved;
         const size_t at = FindSection(data, "DRAW");
         REQUIRE(at != std::string::npos);
         data[at + 4] = version;
-        const size_t cut = version == 2 ? 1 : 2;
+        const size_t cut = 4 - version;
         uint64_t size;
         std::memcpy(&size, data.data() + at + 8, 8);
         size_t pos = at + 16 + 4;  // past the draw count
@@ -846,8 +849,8 @@ TEST_CASE("a capture keeps each draw's cull and draw modes; one from before has 
             uint32_t bones;
             std::memcpy(&bones, data.data() + pos + 4 + 4 + 2 * sizeof(Mat4), 4);
             pos += 4 + 4 + 2 * sizeof(Mat4) + 4 + bones * sizeof(Mat4) + 16 + 4 + 4 + 1 + 1 + 4 +
-                   4 + 4 + 4 + 4 + 4 + 16 + 4 + 2 - cut;
-            // its draw mode, and its cull mode
+                   4 + 4 + 4 + 4 + 4 + 16 + 4 + 3 - cut;
+            // its gem kind, draw mode and cull mode
             data.erase(data.begin() + std::ptrdiff_t(pos),
                        data.begin() + std::ptrdiff_t(pos + cut));
             size -= cut;
@@ -859,8 +862,9 @@ TEST_CASE("a capture keeps each draw's cull and draw modes; one from before has 
         REQUIRE(back);
         REQUIRE(back->draws.size() == fc.draws.size());
         for (size_t i = 0; i < fc.draws.size(); i++) {
-            CHECK(back->draws[i].cull == (version == 2 ? fc.draws[i].cull : 0));
-            CHECK(back->draws[i].draw_mode == 0);
+            CHECK(back->draws[i].cull == (version >= 2 ? fc.draws[i].cull : 0));
+            CHECK(back->draws[i].draw_mode == (version >= 3 ? fc.draws[i].draw_mode : 0));
+            CHECK(back->draws[i].gem == GemKind::kNone);
         }
         CHECK(back->draws[4].tex);
         CHECK(back->passes.size() == 3);

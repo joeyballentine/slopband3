@@ -434,6 +434,11 @@ REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
     "kit change; venues, the crowd and the band look the same. Not how the game looks. Applies "
     "from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_animated_gems, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the glass of the notes as moving plasma "
+    "in each note's own colour, which also lights the track round it: guitar, bass, keys and "
+    "drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems. Not how the game looks. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
     "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "

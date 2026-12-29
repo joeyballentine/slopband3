@@ -127,12 +127,15 @@ inline void DecodeDeferred(const Geometry& g) {
     std::call_once(d.once, [&] {
         // a fur shell's mesh, which isn't always a draw's of its own
         if (d.fur && d.fur->source->deferred) DecodeDeferred(*d.fur->source);
+        if (d.glow_of && d.glow_of->deferred) DecodeDeferred(*d.glow_of);
         const auto start = std::chrono::steady_clock::now();
         Geometry decoded;
         if (d.fur) {
             decoded.verts = d.fur->source->verts;
             decoded.indices = d.fur->source->indices;
             DeformFur(*d.fur, decoded.verts);
+        } else if (d.glow_of) {
+            GemGlow(*d.glow_of, decoded);
         } else {
             guest_format::DecodeGeometryBytes(d.vb.data(), d.num_verts, d.ib.data(),
                                               d.num_indices, decoded);

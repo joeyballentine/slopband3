@@ -1001,3 +1001,53 @@ TEST_CASE("a frame decoded on helper threads decodes each once, as on one") {
     DecodeDeferred(fc);
     CHECK(g_deferred_decode.decodes.load() == decodes + texs.size() + geoms.size());
 }
+
+TEST_CASE("a gem's glow is a flat sheet round it, in the gem's own cell of its texture") {
+    // a gem in the texture's cell (1, 2): glass on top, its base's strip in
+    // the row below
+    auto gem = std::make_shared<Geometry>();
+    const auto vert = [&](float x, float y, float z, float u, float v) {
+        Vertex p{};
+        p.pos[0] = x, p.pos[1] = y, p.pos[2] = z;
+        p.uv[0] = u, p.uv[1] = v;
+        gem->verts.push_back(p);
+    };
+    vert(-2.0f, -1.0f, 0.5f, 0.55f, 0.76f);
+    vert(2.0f, -1.0f, 0.5f, 0.95f, 0.76f);
+    vert(0.0f, 1.0f, 1.5f, 0.75f, 0.60f);
+    gem->indices = {0, 1, 2};
+
+    Geometry glow;
+    glow.deferred = std::make_shared<DeferredGeometry>();
+    glow.deferred->glow_of = gem;
+    DecodeDeferred(glow);
+
+    REQUIRE(!glow.indices.empty());
+    CHECK(glow.indices.size() % 3 == 0);
+    for (uint16_t i : glow.indices) REQUIRE(i < glow.verts.size());
+    int inside = 0, corners = 0;
+    for (const Vertex& v : glow.verts) {
+        CHECK(v.pos[2] == 0.5f);
+        // off the cell's middle, in cells, by how far past the gem it is
+        const float du = v.uv[0] * 2.0f - 1.5f, dv = v.uv[1] * 4.0f - 2.5f;
+        const bool past_x = std::abs(v.pos[0]) > 2.0f, past_y = std::abs(v.pos[1]) > 1.0f;
+        CHECK(std::abs(du) == doctest::Approx(past_x ? kGemGlowUv : 0.0f));
+        CHECK(std::abs(dv) == doctest::Approx(past_y ? kGemGlowUv : 0.0f));
+        CHECK((!past_x || du * v.pos[0] > 0.0f));
+        CHECK((!past_y || dv * v.pos[1] > 0.0f));
+        inside += !past_x && !past_y;
+        corners += past_x && past_y;
+    }
+    CHECK(inside == 4);
+    CHECK(corners == 4);
+}
+
+TEST_CASE("a gem's glow decodes the gem's mesh first") {
+    auto gem = DeferredMesh(3, 5);
+    Geometry glow;
+    glow.deferred = std::make_shared<DeferredGeometry>();
+    glow.deferred->glow_of = gem;
+    DecodeDeferred(glow);
+    CHECK(gem->verts.size() == 3);
+    CHECK(!glow.verts.empty());
+}

@@ -1,0 +1,207 @@
+// native_animated_gems: the glass of a note drawn as moving plasma, over what
+// the game draws. Included by mesh.hlsl.
+//
+// Every gem texture is an atlas of 2 x 4 cells, a colour each, with the glass,
+// the metal caps and the base at the same place in every cell. So the uv says
+// where on the glass a pixel is, and the cell's own colour picks the plasma's:
+// gem skins and colour-blind colours keep theirs.
+
+// scene_capture.h's GemKind
+static const uint kGemKick = 2;
+static const uint kGemCymbal = 3;
+static const uint kGemKey = 4;
+static const uint kGemHopo = 5;
+static const uint kGemGlow = 6;
+
+// where a cell keeps things, in 0..1 of the cell
+static const float2 kGemGlassMin = float2(0.18, -0.02);
+static const float2 kGemGlassMax = float2(0.82, 0.88);
+static const float2 kGemColourAt = float2(0.5, 0.75);
+static const float2 kGemConeCentre = float2(0.5, 0.363);
+static const float kGemConeRadius = 0.17;
+
+float3 GemHash(float3 p) {
+    const uint3 k = uint3(1597334673u, 3812015801u, 2798796415u);
+    const uint3 q = uint3(int3(p)) * k;
+    const uint n = (q.x ^ q.y ^ q.z) * k.x;
+    return float3(n * k) * (2.0 / 4294967295.0) - 1.0;
+}
+
+// gradient noise, about -0.7 to 0.7
+float GemNoise(float3 p) {
+    // not frac(), which for a tiny negative p may round to 0 while floor() is -1
+    const float3 i = floor(p);
+    const float3 f = p - i;
+    const float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float c[8];
+    [unroll] for (int k = 0; k < 8; k++) {
+        const float3 o = float3(k & 1, (k >> 1) & 1, k >> 2);
+        c[k] = dot(GemHash(i + o), f - o);
+    }
+    const float near = lerp(lerp(c[0], c[1], u.x), lerp(c[2], c[3], u.x), u.y);
+    const float far = lerp(lerp(c[4], c[5], u.x), lerp(c[6], c[7], u.x), u.y);
+    return lerp(near, far, u.z);
+}
+
+// A bright thread where the noise crosses zero, `width` in noise units. `blur`
+// is a pixel's size in p: the thread spreads and dims with it, so that it
+// doesn't shimmer far down the track.
+float GemThread(float2 p, float t, float width, float blur) {
+    const float wide = width + 0.8 * blur;
+    const float n = GemNoise(float3(p, t)) / wide;
+    return width / wide / (1.0 + n * n);
+}
+
+// about 0 in the dark gaps, 1 along a thread, above 1 where threads cross
+float GemPlasma(float2 p, float t, float blur) {
+    const float2 warp = float2(GemNoise(float3(p * 1.3, t * 0.35)),
+                               GemNoise(float3(p * 1.3 + 17.0, t * 0.35)));
+    float2 q = p + warp * 0.70;
+    q += 0.16 * float2(GemNoise(float3(q * 3.1, t * 0.6)),
+                       GemNoise(float3(q * 3.1 + 31.0, t * 0.6)));
+    // sheared so that the threads lean along the glass
+    const float2 s = float2(q.x * 1.45 - q.y * 1.05, q.y * 0.62 + q.x * 0.38);
+    const float cloud = smoothstep(
+        -0.55, 0.36, GemNoise(float3(q * 0.80 - float2(t * 0.12, 0.0), t * 0.28)));
+    const float broad = GemThread(s * 1.25, t * 0.30, 0.085, blur * 1.25);
+    const float thin = GemThread(s * 2.3 + 9.0, t * 0.42, 0.045, blur * 2.3);
+    const float wisps = GemThread(s * 4.3 + 23.0, t * 0.55, 0.07, blur * 4.3);
+    return cloud * (0.26 + 1.25 * broad + 0.85 * thin + 0.30 * wisps) + 0.16 * broad +
+           0.07 * thin;
+}
+
+// a colour's gaps, glow and threads
+struct GemPalette {
+    float3 deep, body, hot;
+};
+
+static const int kGemHues = 7;
+static const float kGemHue[kGemHues] = {0.0, 25.0, 56.0, 130.0, 225.0, 290.0, 360.0};
+static const float3 kGemDeep[kGemHues] = {
+    float3(0.085, 0.004, 0.004), float3(0.070, 0.022, 0.002), float3(0.075, 0.062, 0.002),
+    float3(0.010, 0.050, 0.004), float3(0.004, 0.030, 0.060), float3(0.045, 0.004, 0.060),
+    float3(0.085, 0.004, 0.004)};
+static const float3 kGemBody[kGemHues] = {
+    float3(0.82, 0.07, 0.02), float3(0.80, 0.32, 0.02), float3(0.66, 0.56, 0.03),
+    float3(0.20, 0.62, 0.02), float3(0.03, 0.42, 0.68), float3(0.50, 0.07, 0.72),
+    float3(0.82, 0.07, 0.02)};
+static const float3 kGemHot[kGemHues] = {
+    float3(1.00, 0.42, 0.20), float3(1.00, 0.80, 0.32), float3(1.00, 0.98, 0.50),
+    float3(0.80, 1.00, 0.14), float3(0.36, 0.93, 1.00), float3(0.95, 0.55, 1.00),
+    float3(1.00, 0.42, 0.20)};
+
+GemPalette GemPaletteOf(float3 c) {
+    const float high = max(c.r, max(c.g, c.b));
+    const float range = high - min(c.r, min(c.g, c.b));
+    // white and overdrive gems; Pro Keys' black ones are the dark end of it
+    const float grey = saturate(high * 3.0);
+    GemPalette p;
+    p.deep = float3(0.050, 0.055, 0.065) * grey;
+    p.body = float3(0.56, 0.60, 0.66) * grey;
+    p.hot = grey;
+    if (range <= 0.0) return p;
+    float hue = high == c.r   ? (c.g - c.b) / range
+                : high == c.g ? 2.0 + (c.b - c.r) / range
+                              : 4.0 + (c.r - c.g) / range;
+    hue = 60.0 * (hue < 0.0 ? hue + 6.0 : hue);
+    int i = 0;
+    [unroll] for (int k = 1; k < kGemHues - 1; k++)
+        if (hue >= kGemHue[k]) i = k;
+    const float at = (hue - kGemHue[i]) / (kGemHue[i + 1] - kGemHue[i]);
+    const float coloured = smoothstep(0.15, 0.40, range / high);
+    p.deep = lerp(p.deep, lerp(kGemDeep[i], kGemDeep[i + 1], at), coloured);
+    p.body = lerp(p.body, lerp(kGemBody[i], kGemBody[i + 1], at), coloured);
+    p.hot = lerp(p.hot, lerp(kGemHot[i], kGemHot[i + 1], at), coloured);
+    return p;
+}
+
+float3 GemRamp(GemPalette p, float heat) {
+    // the gaps keep over a third of the glow, so that a note is its colour
+    // however far they have spread
+    float3 c = lerp(p.deep, p.body, lerp(0.38, 1.0, smoothstep(0.0, 0.62, heat)));
+    c = lerp(c, p.hot, smoothstep(0.50, 1.20, heat));
+    return c + p.hot * 0.65 * smoothstep(1.05, 2.0, heat);
+}
+
+// The tube of a gem or the kick's bar. `at`: 0..1 of the cell; n and v in the
+// track's space (x across, y away, z up)
+float3 GemGlass(uint kind, GemPalette palette, float2 at, float2 pixel, float3 n, float3 v,
+                float t) {
+    const bool kick = kind == kGemKick;
+    // from the middle, in widths of a guitar gem
+    const float x = (at.x - 0.5) * 1.2;
+    // the angle round the tube, 0 at the front edge; the kick's bar is flat
+    // and has only a slice of the cell
+    const float2 turn = kick ? float2(0.77, 14.0) : float2(0.98, 2.34);
+    const float around = (turn.x - at.y) * turn.y;
+    // the same cell is stretched over the whole track, or over a narrow key or
+    // hammer-on
+    const float wide = kick ? 5.9 : kind == kGemKey ? 0.4 : kind == kGemHopo ? 0.6 : 1.0;
+    const float2 p = float2(x * 3.4 * wide, around * 1.05);
+    const float blur = length(pixel * float2(1.2 * 3.4 * wide, turn.y * 1.05));
+    // a second layer deeper in the glass, which slides against the first as
+    // the view changes
+    const float2 deeper = p * 0.8 - float2(v.x * 0.5, -v.z * 0.35) + 5.0;
+    float heat = GemPlasma(p, t, blur) + 0.22 * GemPlasma(deeper, t * 0.8, blur * 0.8);
+
+    const float ends = smoothstep(0.375, kick ? 0.36 : 0.30, abs(x));
+    // the bar's normals point down
+    const float facing = kick ? 1.0 : saturate(dot(n, v));
+    heat *= lerp(0.62, 1.0, ends) * lerp(0.55, 1.0, smoothstep(0.0, 0.5, facing));
+
+    const float line_width = max(0.028, pixel.y * turn.y);
+    const float line_at = (around - 1.17) / line_width;
+    const float streak = 0.028 / line_width * exp(-line_at * line_at) * lerp(0.35, 1.0, ends);
+    const float sheen = smoothstep(1.25, 2.0, around) * 0.09;
+    const float rim = pow(1.0 - facing, 4.0) * 0.25;
+    return GemRamp(palette, heat) * lerp(0.6, 1.0, ends) + 0.62 * streak +
+           float3(0.8, 0.9, 1.0) * (sheen + rim) * palette.hot;
+}
+
+// A cymbal's faceted cone. `d`: from its tip, in 0..1 of the cell
+float3 GemCone(GemPalette palette, float2 d, float2 pixel, float3 n, float3 v, float t) {
+    const float kFacets = 14.0;
+    const float kTurn = 6.2831853;
+    const float r = length(d) * 2.0;
+    const float2 dir = d / max(length(d), 1e-4);
+    const float mid = (floor(atan2(d.y, d.x) / kTurn * kFacets) + 0.5) / kFacets * kTurn;
+    const float3 facet = normalize(float3(cos(mid) * 0.62, -sin(mid) * 0.62, 0.78));
+    n = normalize(lerp(n, facet, 0.55));
+    const float blur = 1.5 * length(pixel) / max(length(d), 1e-2);
+    const float heat = 0.16 + 0.42 * GemPlasma(dir * 1.5 + r * 1.2, t * 0.8, blur) +
+                       0.14 * GemNoise(float3(dir * 9.0, r * 1.5 + t * 0.2));
+    const float light = saturate(dot(n, normalize(float3(-0.35, -0.55, 0.75))));
+    const float glint =
+        pow(saturate(dot(reflect(-v, n), normalize(float3(-0.30, -0.42, 0.86)))), 22.0);
+    return GemRamp(palette, heat * lerp(0.60, 2.2, light * light)) + palette.hot * 0.75 * glint;
+}
+
+// `c`, what the game draws at uv, with the glass over it. `colour`: the
+// texture's at GemColourUv; `pixel`: a pixel's size in uv
+float3 AnimatedGem(uint kind, float3 c, float3 colour, float2 uv, float2 pixel, float3 n,
+                   float3 v, float t) {
+    const float2 at = frac(uv * float2(2.0, 4.0));
+    pixel = max(pixel * float2(2.0, 4.0), 1e-4);
+    const GemPalette palette = GemPaletteOf(colour);
+    if (kind == kGemCymbal) {
+        const float2 d = at - kGemConeCentre;
+        const float inside = saturate((kGemConeRadius - length(d)) / max(pixel.x, pixel.y) + 0.5);
+        if (inside <= 0.0) return c;
+        return lerp(c, GemCone(palette, d, pixel, n, v, t), inside);
+    }
+    const float2 edge = saturate(min(at - kGemGlassMin, kGemGlassMax - at) / pixel + 0.5);
+    const float inside = edge.x * edge.y;
+    if (inside <= 0.0) return c;
+    return lerp(c, GemGlass(kind, palette, at, pixel, n, v, t), inside);
+}
+
+// the light on the track round a note, on scene_capture.h's GemGlow sheet
+float3 GemGlow(float3 colour, float2 uv) {
+    const float2 past = (frac(uv * float2(2.0, 4.0)) - 0.5) / 0.1;  // kGemGlowUv
+    const float fade = saturate(1.0 - length(past));
+    return GemPaletteOf(colour).body * 0.85 * fade * fade;
+}
+
+float2 GemColourUv(float2 uv) {
+    return (floor(uv * float2(2.0, 4.0)) + kGemColourAt) / float2(2.0, 4.0);
+}

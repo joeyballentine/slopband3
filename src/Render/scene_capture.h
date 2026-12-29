@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -67,6 +68,8 @@ struct DeferredGeometry {
     bool unwrap = false;
     // a fur shell: no bytes of its own, made from its mesh's by DeformFur
     std::unique_ptr<struct FurShell> fur;
+    // a gem's glow: likewise, made from the gem's mesh by GemGlow
+    std::shared_ptr<const struct Geometry> glow_of;
 };
 
 // ShaderType kUnwrapUVShader, which RndTexBlender draws its controllers'
@@ -118,6 +121,45 @@ struct Geometry {
     // (deferred_decode.h). Null for other geometry and loaded captures.
     std::shared_ptr<DeferredGeometry> deferred;
 };
+
+// The light a gem throws on the track (native_animated_gems): a flat sheet over
+// `gem`'s outline and past it: less across, which keeps an outer lane's off the
+// track's rail, than along the track. Each uv is in the gem's own cell of
+// its texture, off the middle of the glass by how far past the outline the
+// vertex is, kGemGlowUv of a cell at the sheet's edge (gem.hlsli's GemGlow).
+inline constexpr float kGemGlowAcross = 1.3f, kGemGlowAlong = 2.6f;
+inline constexpr float kGemGlowUv = 0.1f;
+inline void GemGlow(const Geometry& gem, Geometry& out) {
+    if (gem.verts.empty()) return;
+    const auto by = [](int axis) {
+        return [axis](const Vertex& a, const Vertex& b) { return a.pos[axis] < b.pos[axis]; };
+    };
+    const auto [left, right] = std::minmax_element(gem.verts.begin(), gem.verts.end(), by(0));
+    const auto [near_, far_] = std::minmax_element(gem.verts.begin(), gem.verts.end(), by(1));
+    const auto [low, high] = std::minmax_element(gem.verts.begin(), gem.verts.end(), by(2));
+    const float x[4] = {left->pos[0] - kGemGlowAcross, left->pos[0], right->pos[0],
+                        right->pos[0] + kGemGlowAcross};
+    const float y[4] = {near_->pos[1] - kGemGlowAlong, near_->pos[1], far_->pos[1],
+                        far_->pos[1] + kGemGlowAlong};
+    const float past[4] = {-kGemGlowUv, 0.0f, 0.0f, kGemGlowUv};
+    // the top is glass or cap, which keep to the gem's cell; the base doesn't
+    const float cell[2] = {std::floor(high->uv[0] * 2.0f), std::floor(high->uv[1] * 4.0f)};
+    for (int j = 0; j < 4; j++)
+        for (int i = 0; i < 4; i++) {
+            Vertex v = *high;
+            v.pos[0] = x[i];
+            v.pos[1] = y[j];
+            v.pos[2] = low->pos[2];
+            v.uv[0] = (cell[0] + 0.5f + past[i]) / 2.0f;
+            v.uv[1] = (cell[1] + 0.5f + past[j]) / 4.0f;
+            out.verts.push_back(v);
+        }
+    for (uint16_t j = 0; j < 3; j++)
+        for (uint16_t i = 0; i < 3; i++) {
+            const uint16_t a = uint16_t(j * 4 + i);
+            for (int k : {0, 1, 5, 0, 5, 4}) out.indices.push_back(uint16_t(a + k));
+        }
+}
 
 inline void DeformFur(const FurShell& fur, std::vector<Vertex>& verts) {
     const uint32_t n = std::max(fur.bones, 1u);
@@ -521,6 +563,18 @@ class ShadeList {
     std::vector<uint64_t> hashes_;
 };
 
+// Which part of a note a draw is, for native_animated_gems; gem.hlsli has the
+// same numbers
+enum class GemKind : uint8_t {
+    kNone,
+    kGem,     // a guitar, bass, keys or drum gem
+    kKick,    // the kick drum's bar
+    kCymbal,  // a Pro Drums cymbal
+    kKey,     // a Pro Keys gem
+    kHopo,    // a hammer-on or pull-off
+    kGlow,    // the light round any of them, which band3 adds (GemGlow)
+};
+
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,
 // one per RndMat::NextPass), one DxMultiMesh instance in one pass, a particle
 // system's quads, a DxRnd::DrawRect quad, or a mesh a RndTexBlender blends
@@ -564,6 +618,8 @@ struct DrawItem {
     // TheRnd's draw mode (kDrawMode*); 0 in old captures, which kept only
     // colour passes
     uint8_t draw_mode = 0;
+    // kNone in old captures
+    GemKind gem = GemKind::kNone;
 };
 
 inline constexpr uint8_t kCullFront = 1, kCullBack = 2, kCullFrontIsCw = 4;

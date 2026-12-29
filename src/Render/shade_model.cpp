@@ -289,6 +289,7 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
     }
 
     f |= kShadeModel;
+    if (o.animated_gems && it.gem != GemKind::kNone) f |= kShadeGem;
     // PS registers where there are any (c0 is premultiplied for PreMultAlpha,
     // unlike the material's colour)
     Copy(s->Ps(0), sp.color);

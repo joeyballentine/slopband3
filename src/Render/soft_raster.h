@@ -195,6 +195,10 @@ struct RasterOptions {
     // the game's texels, as soft as at its size (the GPU backend's
     // mesh.hlsl, ShadeParams::flags.zw)
     bool soft_shadows = false;
+    // native_animated_gems: the notes' glass drawn as moving plasma (the GPU
+    // backend's gem.hlsli), at gem_seconds of its motion
+    bool animated_gems = false;
+    float gem_seconds = 0.0f;
     // native_fill_window: the game's 16:9 edge in clip x and y (OverlayEdge).
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.
@@ -369,6 +373,7 @@ inline bool DrawnInPart(const RasterOptions& o, const FrameCapture& f, size_t d)
 }
 
 inline bool DrawnByOptions(const FrameCapture& f, const DrawItem& d, const RasterOptions& o) {
+    if (d.gem == GemKind::kGlow && !o.animated_gems) return false;
     if (o.default_material) return true;
     const ShadeInputs* s =
         d.shade >= 0 && size_t(d.shade) < f.shades.size() ? &f.shades[d.shade] : nullptr;
