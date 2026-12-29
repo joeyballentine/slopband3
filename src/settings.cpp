@@ -638,8 +638,8 @@ REXCVAR_DEFINE_BOOL(menu_shortcut, true, "Band3/Controllers",
     "menu, or both stick clicks and the left bumper for the Instrument Lab");
 
 REXCVAR_DEFINE_BOOL(mouse_menus, true, "Band3/Controllers",
-    "Use the mouse in the game's menus: pointing at a button or a list's row highlights it, "
-    "left click selects (A), right click goes back (B), and the wheel moves up and down. "
+    "Use the mouse in the game's menus: point at a button or a list's row to highlight it, "
+    "left click to select (A), right click to go back (B), and use the wheel to move up and down. "
     "Off during songs, where A and B are frets");
 
 REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",

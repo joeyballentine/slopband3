@@ -201,7 +201,7 @@ void WidgetGallery::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     }
     py += 10;
     const std::pair<const char*, ChipKind> chips[] = {
-        {"Changed: Y resets it", ChipKind::kChanged}, {"Applies when band3 restarts", ChipKind::kInfo},
+        {"Changed: press Y to reset", ChipKind::kChanged}, {"Applies when band3 restarts", ChipKind::kInfo},
         {"Rock Band 3 found here", ChipKind::kGood},  {"Recalibrate after this", ChipKind::kWarn},
         {"Port 21070 is in use", ChipKind::kBad},
     };

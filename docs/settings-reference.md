@@ -247,7 +247,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `mouse_menus`<br>Mouse in menus | `true` | `true`, `false` | Use the mouse in the game's menus: pointing at a button or a list's row highlights it, left click selects (A), right click goes back (B), and the wheel moves up and down. Off during songs, where A and B are frets |
+| `mouse_menus`<br>Mouse in menus | `true` | `true`, `false` | Use the mouse in the game's menus: point at a button or a list's row to highlight it, left click to select (A), right click to go back (B), and use the wheel to move up and down. Off during songs, where A and B are frets |
 | `keyboard_search`<br>Type to search | `true` | `true`, `false` | Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock Band 3 Deluxe with keyboard search. There the keys that type stop pressing their controller buttons, and while the search is typed in, the arrows, Enter and Backspace edit it. Off during songs |
 | `menu_shortcut`<br>Stick-click shortcut | `true` | `true`, `false` | Open menus from a controller: hold both stick clicks for a second for this settings menu, or both stick clicks and the left bumper for the Instrument Lab |
 

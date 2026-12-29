@@ -1255,7 +1255,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         rule();
         const video::VideoJobsProgress p = video::VideoJobsNow();
         if (p.running || p.waiting > 0) {
-            para(std::format("{} of {} songs done. Select it to pause or go on; Left stops it.", p.done, p.total), body);
+            para(std::format("{} of {} songs done. Select it to pause or go on. Press Left to stop it.", p.done, p.total), body);
             y += 8;
             if (p.total > 0) {
                 dl->AddRectFilled(page.At(x, y), page.At(x + width, y + 6), IM_COL32(255, 255, 255, 31), Px(3));
@@ -1505,14 +1505,14 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                 para("Find the official video, or keep this one, in its options (A).", color::kMuted);
             }
             y += 10;
-            para(input_.Keyboard() ? "Left and right move its offset 10 ms; R syncs it again."
-                                   : "Left and right move its offset 10 ms; Y syncs it again.",
+            para(input_.Keyboard() ? "Press Left or Right to move its offset 10 ms, or R to sync it again."
+                                   : "Press Left or Right to move its offset 10 ms, or Y to sync it again.",
                  color::kMuted);
         } else {
             kv("Video", StateText(state), StateColor(state));
             y += 10;
-            para("X looks for its video: a search's likeliest results have their sound matched with the song's, "
-                 "and a sure one is taken.",
+            para("Press X to look for its video. A search's likeliest results have their sound matched with "
+                 "the song's, and a sure one is taken.",
                  body);
         }
         if (const auto status = video::SongVideoStatusOf(s.shortname)) {

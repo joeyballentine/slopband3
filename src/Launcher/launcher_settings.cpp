@@ -773,8 +773,8 @@ constexpr Setting kSettings[] = {
               "guitars have none. Auto goes by what each guitar says it is."},
     {.cvar = "mouse_menus", .category = kControllers, .section = "Menus",
      .label = "Mouse in menus", .widget = kCheckbox,
-     .about = "Point at a button to highlight it: left click picks, right click goes back, "
-              "the wheel scrolls. Off during songs."},
+     .about = "Point at a button to highlight it. Left click to select, right click to go "
+              "back, and use the wheel to scroll. Off during songs."},
     {.cvar = "keyboard_search", .category = kControllers, .section = "Menus",
      .label = "Type to search", .widget = kCheckbox,
      .about = "Type on the song list to search it. Needs a Rock Band 3 Deluxe with keyboard "
@@ -922,8 +922,8 @@ constexpr Setting kSettings[] = {
               "keeps its video."},
     {.cvar = "visualizer_style", .category = kVideos, .section = "Visualizers", .label = "Style",
      .widget = kCombo, .choices = kVisualizerStyles,
-     .about = "The visualizer's look. The visualizer style key changes it during a song, and "
-              "the song keeps that one."},
+     .about = "The visualizer's look. Press the visualizer style key to change it during a "
+              "song, and the song keeps that one."},
     {.cvar = "visualizer_presets_folder", .category = kVideos, .section = "Visualizers",
      .label = "MilkDrop presets folder", .widget = kPath,
      .about = "Where the MilkDrop presets (.milk files) are, for the MilkDrop style. A pack "

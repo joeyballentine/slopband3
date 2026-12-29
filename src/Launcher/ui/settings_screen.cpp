@@ -649,7 +649,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
             undo_.push_back({"native_present_pacing", model_.Value("native_present_pacing")});
             model_.Set("native_present_pacing", "false");
         }
-        Note(keyboard_hints_ ? "Lowest delay set - R undoes it" : "Lowest delay set - Y undoes it",
+        Note(keyboard_hints_ ? "Lowest delay set - press R to undo" : "Lowest delay set - press Y to undo",
              color::kGood);
         break;
     }
@@ -1935,8 +1935,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                     "Start menus, and the song pause's Quit and Restart. Kept for next time.";
             break;
         case Control::kProfile:
-            about = row.label + "'s band, career and characters are in a save of its own. A renames "
-                    "it or deletes it. Players pick a profile with Sign In when they join, and "
+            about = row.label + "'s band, career and characters are in a save of its own. Press A to "
+                    "rename or delete it. Players pick a profile with Sign In when they join, and "
                     "change it from the pause menu's Profiles.";
             break;
         case Control::kNewProfile:
@@ -1964,8 +1964,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kLightsDevice: about = "Which Stage Kit the rows below test. All kits tests every one."; break;
         case Control::kLightsCheck: about = "Lights each colour in turn, then turns them off."; break;
         case Control::kLightsHold:
-            about = "How long Colour check holds each colour: long enough to place the kits, if you like. All off "
-                    "stops it early.";
+            about = "How long Colour check holds each colour: long enough to place the kits, if you like. Select "
+                    "All off to stop it early.";
             break;
         case Control::kFog: about = "Runs the fog machine, or stops it."; break;
         case Control::kStrobe: about = "The strobe, at a speed, now."; break;
@@ -2109,19 +2109,19 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 chip("Press a key to add or remove it", ChipKind::kInfo);
                 note(std::string("Any key, Escape too, with Shift, Ctrl or Alt held if it's for them: one in the "
                                  "list comes out, one that isn't goes in. ") +
-                         (keyboard_hints_ ? "A click cancels." : "B or a click cancels."),
+                         (keyboard_hints_ ? "Click to cancel." : "Press B or click to cancel."),
                      color::kInfo);
             } else if (Capturing(row)) {
                 chip("Press the key for it", ChipKind::kInfo);
-                note(keyboard_hints_ ? "Any key, Escape too. A click cancels."
-                                     : "Any key on the keyboard, Escape too. B or a click cancels.",
+                note(keyboard_hints_ ? "Any key, Escape too. Click to cancel."
+                                     : "Any key on the keyboard, Escape too. Press B or click to cancel.",
                      color::kInfo);
             } else if (!Locked(row)) {
                 y += 8;
                 Paragraph(dl,
-                          list ? (keyboard_hints_ ? "Enter waits for a key to add to the list or take out of it."
-                                                  : "A waits for a key to add to the list or take out of it.")
-                               : (keyboard_hints_ ? "Enter waits for the key to use." : "A waits for the key to use."),
+                          list ? (keyboard_hints_ ? "Press Enter, then a key to add to the list or take out of it."
+                                                  : "Press A, then a key to add to the list or take out of it.")
+                               : (keyboard_hints_ ? "Press Enter, then the key to use." : "Press A, then the key to use."),
                           x, y, width, color::kMuted);
             }
             // allowed, but both happen on it: a sentence per key shared
@@ -2203,7 +2203,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             }
         }
         if (RowChanged(model_, row) && !IsShowLauncher(row) && !Locked(row)) {
-            chip(keyboard_hints_ ? "Changed: R resets it" : "Changed: Y resets it", ChipKind::kChanged);
+            chip(keyboard_hints_ ? "Changed: press R to reset" : "Changed: press Y to reset", ChipKind::kChanged);
         }
         // the mic's level, on the launcher
         if (row.kind == RowKind::kMicSlot && FeaturesFor(host_.where).mic_meters) {
@@ -2425,7 +2425,7 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                                     items, keyboard_hints_, play, skin_);
     if (host_.where == Where::kInGame && !typing_ && !box_ && !capture_) {
         // in game, Start (F5) is back to the game from anywhere in here
-        const char* hint = keyboard_hints_ ? "F5 returns to the game" : "Start returns to the game";
+        const char* hint = keyboard_hints_ ? "Press F5 to close" : "Press Start to close";
         const TextStyle style = kCaps(20);
         const float bar_top = At(0, kHelpTop).y;
         PaintText(dl,

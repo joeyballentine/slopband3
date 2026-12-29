@@ -219,11 +219,11 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         DrawRule(dl, page.At(px, py), page.At(px + pw, py + 4), skin_);
         py += 14;
         const char* what = testing == e.id
-                               ? (input_.Keyboard() ? "While it's tested its buttons only light the drawing. Esc "
-                                                      "stops the test, as does its own Back button, beside Start."
-                                                    : "While it's tested its buttons only light the drawing. Its own "
-                                                      "Back button, beside Start, stops the test, as does B on "
-                                                      "another controller. (On a guitar, B is the red fret.)")
+                               ? (input_.Keyboard() ? "While it's tested its buttons only light the drawing. Press Esc, "
+                                                      "or its own Back button beside Start, to stop the test."
+                                                    : "While it's tested its buttons only light the drawing. Press its "
+                                                      "own Back button beside Start, or B on another controller, "
+                                                      "to stop the test. (On a guitar, B is the red fret.)")
                            : e.testable ? "Select it to test it on its own: its frets, strum and whammy light up here, and its "
                                           "buttons stop moving the menu until you press its own Back button, beside "
                                           "Start."
@@ -236,9 +236,9 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                      "move these menus.";
         } else if (testing != e.id && e.left_out) {
             about += " Left out of the band: it plays no part in the game, and the other controllers take "
-                     "the players. It still moves these menus. X brings it back.";
+                     "the players. It still moves these menus. Press X to bring it back.";
         } else if (testing != e.id && e.can_leave_out) {
-            about += " X leaves it out of the band, as for a docked Steam Deck's own controls.";
+            about += " Press X to leave it out of the band, as for a docked Steam Deck's own controls.";
         }
         for (const std::string& line : WrapText(kPlain(text::kBody), about, Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);

@@ -633,18 +633,18 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
         y += 10;
         para(is_hidden ? "Not in the character lists, and not picked at random. A slot saved with this character shows "
                          "a stand-in, and comes back when you show it again."
-                 : stock ? "One of the game's own: it can't be hidden. X lists it under Favorites at the top of the "
-                           "overshell's character list."
-                         : "Hide it to keep it out of the game; nothing is deleted. X lists it under Favorites at the "
-                           "top of the overshell's character list.",
+                 : stock ? "One of the game's own: it can't be hidden. Press X to list it under Favorites at the top "
+                           "of the overshell's character list."
+                         : "Hide it to keep it out of the game; nothing is deleted. Press X to list it under Favorites "
+                           "at the top of the overshell's character list.",
              color::kMuted);
         break;
     }
     case Item::kBand:
         heading(item->label);
         rule();
-        para("A section of the overshell's character list, where Left and Right jump between sections. A hides, "
-             "shows or makes favorites of everyone listed in it.",
+        para("A section of the overshell's character list, where Left and Right jump between sections. Press A to "
+             "hide, show or make favorites of everyone listed in it.",
              color::kBody);
         break;
     case Item::kEmpty: break;

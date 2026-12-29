@@ -1895,7 +1895,7 @@ std::string ContentImportFlow::CloneHeroAbout() const {
         "folder, and appear in the Music Library. The songs themselves are never changed. A song changed later "
         "is converted again; one that can't be converted is left out, with the reason here and in the log.";
     if (AwaitsAnswer(clonehero_)) {
-        about += "\n\nConverting needs a one-time download, as Content Import's does: A asks.";
+        about += "\n\nConverting needs a one-time download, as Content Import's does. Press A to start it.";
     }
     return about;
 }

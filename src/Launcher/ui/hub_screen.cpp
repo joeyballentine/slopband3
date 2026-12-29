@@ -205,7 +205,7 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const ImVec2 bar_min(0, page.At(0, 664).y);
     const int hovered = DrawHelpBar(dl, bar_min, io.DisplaySize, help, input_.Keyboard(), false, skin_);
     if (found && !box_) {
-        const char* hint = input_.Keyboard() ? "F5 plays from any screen" : "Start plays from any screen";
+        const char* hint = input_.Keyboard() ? "Press F5 to play from any screen" : "Press Start to play from any screen";
         const TextStyle style = kCaps(20);
         const float w = TextWidth(style, hint);
         PaintText(dl, ImVec2(io.DisplaySize.x - Px(28) - w, (bar_min.y + io.DisplaySize.y) * 0.5f - Px(19) * 0.5f),
