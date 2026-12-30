@@ -16,6 +16,7 @@ static const uint kGemGlow = 6;
 static const uint kGemTail = 7;
 static const uint kGemTailHeld = 8;
 static const uint kGemHitLight = 9;
+static const uint kGemTailDropped = 10;
 
 // where a cell keeps things, in 0..1 of the cell
 static const float2 kGemGlassMin = float2(0.18, -0.02);
@@ -262,13 +263,13 @@ float3 GemStrand(GemPalette palette, float across, float along, float whammy,
 
 // `along`: the track's distance here, which the plasma keeps to. Added to the
 // track, so black is clear.
-float3 GemTail(float3 colour, float2 uv, float along, float2 pixel, bool held, bool inner,
+float3 GemTail(uint kind, float3 colour, float2 uv, float along, float2 pixel, bool inner,
                float whammy, float t) {
     const GemPalette palette = GemPaletteOf(colour);
     const float across = (0.5 - uv.y) / 0.45;
     pixel.x /= 0.45;
     const float at = frac(uv.x / kTailCell);
-    if (held)
+    if (kind == kGemTailHeld)
         return GemStrand(palette, across, along, whammy, pixel, inner, t) *
                (1.0 - smoothstep(0.75, 0.95, at));
     const float end = 1.0 - smoothstep(0.2, 0.95, at);
@@ -281,7 +282,7 @@ float3 GemTail(float3 colour, float2 uv, float along, float2 pixel, bool held, b
     const float round = sqrt(saturate(1.0 - across * across / (kCore * kCore)));
     const float past = saturate(1.0 - abs(across) / 0.5);
     return (GemRamp(palette, heat) * lerp(0.45, 1.0, round) * core +
-            palette.body * 0.40 * past * past) * end;
+            palette.body * 0.40 * past * past) * end * (kind == kGemTailDropped ? 0.22 : 1.0);
 }
 
 // A hit's light on the track, which spreads as it fades. `light`: DrawItem's

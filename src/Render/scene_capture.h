@@ -602,6 +602,7 @@ enum class GemKind : uint8_t {
     kTail,       // a long note's tail
     kTailHeld,   // one being played
     kHitLight,   // the light of a hit on the track, which band3 adds (HitLight)
+    kTailDropped,  // a tail let go before its end
 };
 
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,

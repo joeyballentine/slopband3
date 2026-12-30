@@ -532,14 +532,15 @@ struct State {
     std::unordered_map<uint32_t, uint64_t> hits;
     std::map<std::pair<const Geometry*, const Geometry*>, std::weak_ptr<const Geometry>>
         hit_lights;
-    // tails being played: the game frame each mesh was last one in, and how far
-    // the whammy bar is down, 0 to 1, following it a little behind
-    struct HeldTail {
+    // tails being played or let go early: the game frame each mesh was last one
+    // in, and how far the whammy bar is down, 0 to 1, following it a little behind
+    struct HitTail {
         uint64_t frame = 0;
+        bool dropped = false;
         uint64_t at_ns = 0;
         float whammy = 0.0f;
     };
-    std::unordered_map<uint32_t, HeldTail> held_tails;
+    std::unordered_map<uint32_t, HitTail> hit_tails;
     std::shared_ptr<FrameCapture> building = std::make_shared<FrameCapture>();
     uint32_t cam = 0;
     bool cam_backbuffer = false;
@@ -1883,12 +1884,16 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
     if (default_mat && DiagLog(s.logged_no_mat))
         LogNoMaterial(g, s, *sink, item, "a mesh's pass");
     if (item.gem == GemKind::kTail) {
-        const auto held = s.held_tails.find(mesh);
-        if (held != s.held_tails.end() && held->second.frame + 1 >= s.game_frame) {
+        const auto hit = s.hit_tails.find(mesh);
+        const bool current =
+            hit != s.hit_tails.end() && hit->second.frame + 1 >= s.game_frame;
+        if (current && hit->second.dropped) {
+            item.gem = GemKind::kTailDropped;
+        } else if (current) {
             item.gem = GemKind::kTailHeld;
             const Mat4 local = ReadXfm(g, mesh + kMesh_LocalXfm);
             item.light[0] = local.m[0][0] < 0.0f ? 1.0f : 0.0f;
-            item.light[1] = held->second.whammy;
+            item.light[1] = hit->second.whammy;
             // the game sets its two copies apart, one mirrored; GemStrand's
             // cross evenly only from the same middle
             if (REXCVAR_GET(native_animated_gems)) {
@@ -3334,25 +3339,27 @@ extern "C" REX_FUNC(DxMesh__DrawShowing) {
     CaptureMesh(base, mesh, REX_LOAD_U32(mesh + kMesh_Mat), 0, false);
 }
 
-// Tail::Poll: which meshes are tails being played (state 2). f2 is the whammy
-// bar's place, 0 to -1. The game's own smoothing of it leaves out some of a
-// chord's tails.
+// Tail::Poll: which meshes are tails being played (state 2) or let go early
+// (3; one held to its end goes to 4). f2 is the whammy bar's place, 0 to -1.
+// The game's own smoothing of it leaves out some of a chord's tails.
 extern "C" void __imp__Tail__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(Tail__Poll) {
     const uint32_t tail = ctx.r3.u32;
     const float bar = std::clamp(-float(ctx.f2.f64), 0.0f, 1.0f);
     __imp__Tail__Poll(ctx, base);
-    if (!Recording() || REX_LOAD_U32(tail + 24) != 2) return;
+    const uint32_t state = REX_LOAD_U32(tail + 24);
+    if (!Recording() || (state != 2 && state != 3)) return;
     std::lock_guard lock(g_state_mutex);
     State& s = S();
     const uint64_t now = band3::fast_clock::NowNs();
     for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)}) {
-        State::HeldTail& held = s.held_tails[mesh];
-        if (held.frame + 1 < s.game_frame) held = {.at_ns = now};
+        State::HitTail& hit = s.hit_tails[mesh];
+        if (hit.frame + 1 < s.game_frame) hit = {.at_ns = now};
         constexpr float kFollowNs = 60e6f;
-        held.whammy += (bar - held.whammy) * (1.0f - std::exp(-float(now - held.at_ns) / kFollowNs));
-        held.at_ns = now;
-        held.frame = s.game_frame;
+        hit.whammy += (bar - hit.whammy) * (1.0f - std::exp(-float(now - hit.at_ns) / kFollowNs));
+        hit.at_ns = now;
+        hit.frame = s.game_frame;
+        hit.dropped = state == 3;
     }
 }
 
