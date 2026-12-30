@@ -198,7 +198,8 @@ Served only on your network, for `/karaoke` and other pages:
 `web/sing.html` is the page, with `sing_model.js` (its clock, parts and pitch detection, tested by
 `node --test tools/test_sing_model.js`) and `sing_capture.js` (the audio worklet that records and
 the worker that sends). All of this is over HTTPS, on the web server's own port: a connection
-whose first byte is a TLS ClientHello gets HTTPS, and only these paths and `/party/style.css`.
+whose first byte is a TLS ClientHello gets HTTPS, and only these paths,
+`/party/style.css` and `/game_asset/milo_texture`.
 
 | Request | Answer |
 |---|---|
