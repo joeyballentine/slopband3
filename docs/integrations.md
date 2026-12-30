@@ -317,7 +317,8 @@ later ones to someone with fewer. Their own requests, the next song and your cho
 taken. Each guest can have three songs waiting. All of it can be changed on the host page.
 
 **Finding a song.** Guests can search, filter by part, difficulty, genre and decade, and group the
-list by artist, genre or decade. The host page's **Add** tab has the same list.
+list by artist, genre or decade. **Random** brings up one of the listed songs at a time until they
+pick one. The host page's **Add** tab has the same list.
 
 **The host page** starts the next song (it leaves the results or the main menu, finds the song
 and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes

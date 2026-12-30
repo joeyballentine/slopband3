@@ -370,7 +370,7 @@ function drawQueue() {
   old.append(el("h2", "", "Played"), ul);
 }
 function addSheet(song) {
-  sheet((d, close) => {
+  return sheet((d, close) => {
     const chosen = new Set();
     d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)));
     const who = el("select");

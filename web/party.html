@@ -282,7 +282,7 @@ function drawUp() {
 
 function songSheet(song) {
   const there = state.queue.find((e) => e.song === song.id);
-  sheet((d, close) => {
+  return sheet((d, close) => {
     d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")));
     const actions = el("div", "actions");
     if (there) {

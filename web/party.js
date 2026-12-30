@@ -277,7 +277,45 @@ function groupSongs(found, by) {
       .map((g) => ({name: g.name || none, songs: g.songs}));
 }
 
-// the search box, the filters and the songs, in `root`; `pick` gets the one pressed
+function shuffled(from) {
+  const all = [...from];
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  return all;
+}
+
+// one of `from` at a time, each once before any comes again. `pick` opens a
+// sheet for the one wanted; closing it without queueing the song comes back here
+function randomSheet(from, pick) {
+  let left = [], song;
+  const next = () => {
+    if (!left.length) left = shuffled(from).filter((s) => s !== song || from.length === 1);
+    song = left.pop();
+  };
+  const open = () => sheet((d, close) => {
+    const shown = el("div", "random"), actions = el("div", "actions");
+    shown.setAttribute("aria-live", "polite");
+    const draw = () => shown.replaceChildren(art(song.id), el("h2", "", song.title), el("p", "", song.artist),
+        el("p", "muted", [song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")), meters(song.tiers));
+    const another = button("Another song", "plain", () => { next(); draw(); });
+    another.disabled = from.length < 2;
+    actions.append(button("Pick this song", "", () => {
+      close();
+      pick(song).addEventListener("close", () => {
+        if (!state.queue.some((e) => e.song === song.id)) open();
+      });
+    }), another, button("Close", "plain", close));
+    draw();
+    d.append(shown, actions);
+  });
+  next();
+  open();
+}
+
+// the search box, the filters and the songs, in `root`; `pick` gets the one
+// pressed, and returns the sheet it opens
 function songSearch(root, pick) {
   const PAGE = 60;
   const search = el("input", "grow");
@@ -299,12 +337,18 @@ function songSearch(root, pick) {
   const group = select("Group by", ["No groups", ""], ["Group by artist", "artist"], ["Group by genre", "genre"],
                        ["Group by decade", "decade"]);
   const sort = select("Sort by", ["Sort by title", "title"], ["Sort by artist", "artist"], ["Newest first", "year"]);
+  let found = [];
+  const random = button("Random", "plain", () => {
+    const fresh = found.filter((s) => !queued.has(s.id));
+    if (fresh.length) randomSheet(fresh, pick);
+    else toast("All of these songs are in the queue.");
+  });
   const count = el("div", "muted");
   count.setAttribute("role", "status");
   const list = el("div");
 
   const row = el("div", "row"), filters = el("div", "filters");
-  row.append(search);
+  row.append(search, random);
   filters.append(part, hardest, genre, decade, group, sort);
   root.replaceChildren(row, filters, count, list);
 
@@ -355,14 +399,15 @@ function songSearch(root, pick) {
     const cap = hardest.value === "" ? 6 : Number(hardest.value);
     const at = PARTS.indexOf(part.value);
     hardest.disabled = at < 0;
-    const found = songs.filter((s) => words.every((w) => s.find.includes(w)) &&
-                                      (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)) &&
-                                      (!genre.value || s.genre === genre.value) &&
-                                      (!decade.value || decadeOf(s) === decade.value));
+    found = songs.filter((s) => words.every((w) => s.find.includes(w)) &&
+                                (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)) &&
+                                (!genre.value || s.genre === genre.value) &&
+                                (!decade.value || decadeOf(s) === decade.value));
     if (sort.value === "artist") found.sort((a, b) => byName(a.artist, b.artist));
     if (sort.value === "year") found.sort((a, b) => b.year - a.year);
     queued = new Set(state ? state.queue.map((e) => e.song) : []);
     played = new Set(state ? state.history.map((e) => e.song) : []);
+    random.disabled = !found.length;
     count.textContent = songs.length ? songCount(found.length) : "Loading songs…";
     if (!group.value) {
       list.replaceChildren(songList("", found));

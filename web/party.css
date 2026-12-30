@@ -218,6 +218,11 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
 .group::before { content: ""; flex: none; border: solid transparent; border-width: 5px 0 5px 8px; border-left-color: currentColor; }
 .group[aria-expanded=true]::before { transform: rotate(90deg); }
 .group .end { margin-left: auto; flex: none; color: var(--soft); font-size: 14px; text-transform: none; font-variant-numeric: tabular-nums; }
+/* a random song, large */
+.random { text-align: center; }
+.random .art { width: min(240px, 60vw, 26vh); height: min(240px, 60vw, 26vh); margin: 6px auto 18px; }
+.random h2 { min-height: 2.3em; display: grid; place-items: center; }
+.random .meters { justify-content: center; margin-top: 14px; }
 .empty { text-align: center; color: var(--soft); padding: 34px 20px; background: var(--row); border-top: 1px solid var(--hair); }
 .empty button { min-width: 220px; margin-top: 10px; }
 .panel { padding: 14px; margin-bottom: 8px; background: rgba(4, 8, 28, .86); border: 1px solid var(--edge); }
