@@ -58,6 +58,33 @@ TEST_CASE("guitar strum, whammy, tilt and pickup") {
     CHECK(EncodeGuitar(in).left_trigger == 0x40);
 }
 
+TEST_CASE("a gamepad playing as a guitar has a whammy") {
+    // what RB3 reads for a guitar's whammy: 0 released, -1 fully pressed
+    // (GuitarController::GetWhammyBar's traditional_whammy_val)
+    auto whammy = [](uint8_t left_trigger, int16_t right_x) {
+        Gamepad360 pad;
+        pad.buttons = kA;
+        pad.left_trigger = left_trigger;
+        pad.thumb_rx = right_x;
+        pad.thumb_ry = 1234;
+        Gamepad360 expected = pad;
+        ApplyGamepadWhammy(pad);
+        expected.thumb_rx = pad.thumb_rx;
+        CHECK(pad == expected);  // nothing else moves
+        return -(pad.thumb_rx / 32767.0f + 1.0f) / 2.0f;
+    };
+    CHECK(whammy(0, 0) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(whammy(255, 0) == doctest::Approx(-1.0f));
+    CHECK(whammy(128, 0) == doctest::Approx(-0.5f).epsilon(0.01));
+    CHECK(whammy(0, 32767) == doctest::Approx(-1.0f));
+    // a worn stick doesn't hold it, and pushing left releases it
+    CHECK(whammy(0, 3000) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(whammy(0, -32768) == doctest::Approx(0.0f).epsilon(0.001));
+    // the one pressed further counts
+    CHECK(whammy(255, -32768) == doctest::Approx(-1.0f));
+    CHECK(whammy(10, 32767) == doctest::Approx(-1.0f));
+}
+
 TEST_CASE("guitar capabilities read as an RB2 guitar, or RB1-style") {
     const Caps360 rb2 = GuitarCaps();
     CHECK(rb2.sub_type == kSubtypeGuitar);

@@ -1,7 +1,9 @@
 #include <rex/hook.h>
+#include <rex/input/device.h>
 #include <rex/input/input.h>
 #include <rex/types.h>
 #include <rex/ui/windowed_app_context.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -16,6 +18,7 @@
 #include "src/Input/ui_round_trip.h"
 #include "src/Input/xinput_state.h"
 #include "src/Party/party_input.h"
+#include "src/settings.h"
 
 // Serializes the game's calls into the SDK's input system (see input_lock.h).
 // These are the only guest functions that call XamInputGetState,
@@ -78,6 +81,10 @@ UiRoundTripStats GetUiRoundTripStats(bool reset) {
 
 }
 
+// the players on a gamepad or the keyboard that controller_type plays as a
+// guitar, as of the type the game last read
+static std::array<std::atomic<bool>, rex::input::kMaxGuestUsers> g_gamepad_guitars{};
+
 #define BAND3_INPUT_LOCKED(function)                                           \
     extern "C" void __imp__##function(PPCContext& ctx, uint8_t* base);         \
     extern "C" REX_FUNC(function)                                              \
@@ -105,6 +112,11 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     rex::input::X_INPUT_STATE* read = nullptr;
     if (ctx.r3.u32 == 0 && state) {
         read = reinterpret_cast<rex::input::X_INPUT_STATE*>(base + state);
+        if (user < g_gamepad_guitars.size() && g_gamepad_guitars[user]) {
+            band3::input::Gamepad360 pad = band3::input::LoadGamepad(read->gamepad);
+            band3::input::ApplyGamepadWhammy(pad);
+            band3::input::StoreGamepad(pad, read->gamepad);
+        }
     }
     band3::party_queue::OnPadRead(user, read, base);
     band3::song_pause::AddPress(user, read, base);
@@ -132,6 +144,12 @@ extern "C" REX_FUNC(sub_8283FB78) {
     if (ctx.r3.u32 == 0 && caps) {
         auto* read = reinterpret_cast<rex::input::X_INPUT_CAPABILITIES*>(base + caps);
         read->sub_type = band3::input::GameGuitarSubtype(user, read->sub_type);
+        if (user < g_gamepad_guitars.size()) {
+            g_gamepad_guitars[user] =
+                band3::settings::Startup().controller_type ==
+                    band3::input::kSubtypeGuitarAlternate &&
+                !band3::input::IsRb3InstrumentSubtype(read->sub_type);
+        }
         if (const auto drums =
                 band3::input::GameDrumCaps(user, band3::input::LoadCaps(*read))) {
             read->flags = drums->flags;

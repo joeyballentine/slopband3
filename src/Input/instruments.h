@@ -140,7 +140,14 @@ enum class ProGuitarModel { kMustang, kSquier };
 // an RB2-or-later wireless guitar, or with rb2 = false an RB1-style guitar
 // (no auto-calibration sensors)
 Caps360 GuitarCaps(bool rb2 = true);
+// a Guitar Hero guitar, which has no effect switch
+Caps360 GuitarHeroGuitarCaps();
 Gamepad360 EncodeGuitar(const GuitarInputs& in);
+
+// Puts the whammy of a gamepad that plays as a guitar where RB3 reads it. The
+// left trigger works it, as on guitars that report as a gamepad (a CRKD on dial
+// 1 of its PC mode), and so does pushing the right stick to the right.
+void ApplyGamepadWhammy(Gamepad360& pad);
 
 // an RB2-or-later drum kit, so cymbals and velocities are read, or with
 // rb2 = false an RB1 kit (no pad/cymbal flags, no velocity)

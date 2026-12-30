@@ -1215,8 +1215,9 @@ constexpr Setting kSettings[] = {
      .about = "What reads the controllers. Change it only if one isn't found."},
     {.cvar = "hid_instruments", .category = kAdvanced, .section = "Controllers",
      .label = "Other consoles' instruments", .widget = kCheckbox,
-     .about = "Plays PlayStation, Wii and Xbox One Rock Band instruments through their USB "
-              "dongles, as Xbox 360 ones. On unless you're tracking down a problem with them."},
+     .about = "Play PlayStation, Wii and Xbox One Rock Band instruments, and PS3 and PC "
+              "Guitar Hero guitars, through their USB dongles, as Xbox 360 ones. On unless "
+              "you're tracking down a problem with them."},
     {.cvar = "left_stick_deadzone_percentage", .category = kAdvanced, .section = "Controllers",
      .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
      .about = "How far the stick moves before it counts."},

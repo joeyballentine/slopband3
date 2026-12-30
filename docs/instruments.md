@@ -34,8 +34,11 @@ by default; **Other consoles' instruments** in Settings > Advanced turns it off,
 restart):
 
 - PS3 and Wii guitars and drum kits, and a PS3 or Wii MIDI Pro Adapter in drum mode
+- PS3 Guitar Hero guitars (Les Paul, World Tour, Guitar Hero 5, Warriors of Rock), and the
+  World Tour PC guitar
 - PS4 guitars (MadCatz Stratocaster, PDP Jaguar) and drum kits (MadCatz, PDP)
 - PDP Riffmaster and CRKD Gibson SG, in PS4 or PS5 mode
+- CRKD guitars in PS3 mode (P3 or LM on the switch)
 
 They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected instruments** tab shows each
 one's raw reports next to what the game receives; if one misbehaves, press **Save a 5
@@ -44,6 +47,18 @@ to `logs/` (next to the executable) with the report.
 
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
+
+## CRKD guitars in PC mode
+
+Set the platform switch to PC and the dial to 8, to play it as an Xbox 360 Guitar Hero
+guitar. Update its firmware first.
+
+On dial 1 it is a gamepad: leave `controller_type` on guitar to play it. Tilt is the Back
+button there, so tilting in a menu can also go back. Don't use dial 9, which is a keyboard.
+
+## Gamepads as guitars
+
+Pull the left trigger, or push the right stick to the right, for the whammy.
 
 ## Xbox One instruments
 

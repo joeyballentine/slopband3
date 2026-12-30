@@ -482,7 +482,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
-| `hid_instruments`<br>Other consoles' instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
+| `hid_instruments`<br>Other consoles' instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) and PS3 and PC Guitar Hero guitars through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
 | `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `1` | Deadzone applied to the left stick, as a fraction of its range |
 | `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `1` | Deadzone applied to the right stick, as a fraction of its range |
 

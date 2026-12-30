@@ -41,6 +41,12 @@ NavInputs DecodeNav(uint16_t b) {
     return n;
 }
 
+// -32768 released to 32767 fully pressed
+int16_t WhammyAxis(float whammy) {
+    return static_cast<int16_t>(-32768 +
+                                static_cast<int>(std::clamp(whammy, 0.0f, 1.0f) * 65535.0f));
+}
+
 uint8_t Clamp7(uint8_t v) { return std::min<uint8_t>(v, 127); }
 
 // frets follow the 360 face button colors. PlasticBand's table swaps yellow
@@ -102,6 +108,18 @@ Caps360 GuitarCaps(bool rb2) {
     return c;
 }
 
+Caps360 GuitarHeroGuitarCaps() { return BaseCaps(kSubtypeGuitarAlternate, 0); }
+
+void ApplyGamepadWhammy(Gamepad360& pad) {
+    // XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE
+    constexpr float kDeadZone = 8689.0f;
+    const float trigger = pad.left_trigger / 255.0f;
+    const float stick = (pad.thumb_rx - kDeadZone) / (32767.0f - kDeadZone);
+    // A stick at rest is 0, which RB3 takes for a whammy held halfway. It only
+    // bends a note from a released one (TrackWatcherImpl::CheckForPitchBend).
+    pad.thumb_rx = WhammyAxis(std::max(trigger, stick));
+}
+
 Gamepad360 EncodeGuitar(const GuitarInputs& in) {
     Gamepad360 g;
     g.buttons = NavButtons(in.nav);
@@ -118,9 +136,7 @@ Gamepad360 EncodeGuitar(const GuitarInputs& in) {
     if (in.strum_down) g.buttons |= kDpadDown;
 
     g.left_trigger = in.pickup;
-    // -32768 released to 32767 fully pressed
-    float w = std::clamp(in.whammy, 0.0f, 1.0f);
-    g.thumb_rx = static_cast<int16_t>(-32768 + static_cast<int>(w * 65535.0f));
+    g.thumb_rx = WhammyAxis(in.whammy);
     g.thumb_ry = static_cast<int16_t>(std::clamp(in.tilt, 0.0f, 1.0f) * 32767.0f);
     return g;
 }
