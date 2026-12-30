@@ -152,6 +152,8 @@ endif()
 # UDP sockets for the RB3E network events (src/Net/events.cpp)
 if(WIN32)
     target_link_libraries(band3 PRIVATE ws2_32)
+    # the web server's HTTPS and its certificate (src/Net/tls_server.cpp)
+    target_link_libraries(band3 PRIVATE secur32 crypt32 ncrypt bcrypt)
     # the device list and WinUSB, for dongles on Zadig's drivers
     # (src/Input/usb_driver_check_windows.cpp, winusb_instruments_windows.cpp)
     target_link_libraries(band3 PRIVATE setupapi cfgmgr32 winusb)

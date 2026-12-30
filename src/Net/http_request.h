@@ -74,6 +74,14 @@ enum class Endpoint {
     kGameFont,      // /game_asset/font?name=     a font's metrics as JSON
     kGameFontPng,   // /game_asset/font.png?name=  its texture as a PNG
     kGameMiloTexture,  // /game_asset/milo_texture?milo=&name=  a texture inside a UI milo as a PNG
+    // phones as microphones (band3's; src/Net/phone_mic_server.h). Over HTTPS,
+    // but for /sing's page that leads there
+    kSing,          // /sing            the page to sing on
+    kSingModel,     // /sing/model.js   its timing and layout logic
+    kSingCapture,   // /sing/capture.js  its microphone's worklet and worker
+    kSingNotes,     // /sing/notes?shortname=  a song's notes to sing (lyrics.h)
+    kSingApi,       // POST /sing/api {"do": ...}  take a part, leave it
+    kSingAudio,     // POST /sing/audio?token=&at=&delay=  a few ms of the microphone
     // score history (band3's; src/History/score_history.h)
     kHistorySummary,  // /history/summary  each played song's plays and bests
     kHistoryRuns,     // /history/runs?shortname=&part=&diff=  a song's runs
@@ -171,8 +179,9 @@ struct SongDetails {
 // "origin":..., "tiers": {"<part>": tier, ...}}, ...}
 std::string FormatSongDetails(const std::vector<SongDetails>& songs);
 
-// not cached unless max_age (seconds) says for how long
+// not cached unless max_age (seconds) says for how long; `keep_open` for a
+// connection that serves more requests after it
 std::string Response(int status, std::string_view content_type, std::string_view body,
-                     bool cors, int max_age = 0);
+                     bool cors, int max_age = 0, bool keep_open = false);
 
 }

@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02041a">
+<title>Rock Band microphone</title>
+<link rel="icon" href="data:,">
+<style>
+/* after the party queue's pages (party.css), which HTTPS doesn't serve */
+:root {
+  color-scheme: dark;
+  --deep: #02041a; --navy: #050a2c; --text: #f2f2f2; --muted: #a3aabb;
+  --yellow: #e6dc1f; --on-yellow: #17170a; --hair: rgba(255, 255, 255, .14);
+  --lead: #57c1ff; --harm2: #ff9d3b; --harm3: #d99a5b; --part: var(--lead);
+  --caps: 800 16px/1.15 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[data-part=lead] { --part: var(--lead); }
+[data-part=harm2] { --part: var(--harm2); }
+[data-part=harm3] { --part: var(--harm3); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--deep); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh; color: var(--text); background: linear-gradient(var(--navy), var(--deep));
+  font: 600 17px/1.4 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+}
+h1 { font: var(--caps); font-size: 28px; text-transform: uppercase; margin: 0 0 14px; text-wrap: balance; }
+p { margin: 0 0 14px; }
+.muted { color: var(--muted); }
+a { color: #9fd0ff; }
+button, .go {
+  display: block; border: solid rgba(255, 255, 255, .75); border-width: 2px 0; padding: 12px 18px; min-height: 52px;
+  background: var(--yellow); color: var(--on-yellow); font: var(--caps); text-transform: uppercase; text-decoration: none;
+  text-align: center; cursor: pointer; touch-action: manipulation;
+}
+button.plain { background: #141a3c; color: var(--text); border: 1px solid #38426f; border-radius: 3px; font-size: 14px; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.sheet {
+  max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center;
+  padding: 24px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+#pick button {
+  width: 100%; margin-bottom: 14px; min-height: 92px; font-size: 24px; text-align: left; border: 0; border-left: 10px solid var(--part);
+  background: #101636; color: var(--text);
+}
+#pick button small { display: block; font-size: 14px; color: var(--muted); text-transform: none; font-weight: 600; margin-top: 4px; }
+#pick button.yours { background: var(--yellow); color: var(--on-yellow); border-left-color: var(--on-yellow); }
+#pick button.yours small { color: inherit; }
+#problem { color: #ff9a8f; min-height: 1.4em; margin: 6px 0; }
+
+#stage {
+  height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+header { display: flex; gap: 6px; padding: 10px 10px 8px; }
+header button { flex: 1; min-height: 48px; padding: 6px; }
+header button[aria-pressed=true] { background: var(--part); color: #06101c; border-color: transparent; }
+#stop { flex: 0 0 auto; padding: 6px 14px; }
+#song { grid-column: 1 / -1; padding: 0 12px 8px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view { position: relative; min-height: 0; border: solid var(--hair); border-width: 1px 0; background: #03061c; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#message {
+  position: absolute; inset: 0 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  padding: 20px; text-align: center; font: var(--caps); font-size: 26px; background: rgba(3, 6, 28, .86); text-wrap: balance;
+}
+#words {
+  min-height: 218px; padding: 14px 14px 16px; text-align: center; font-weight: 800; line-height: 1.18;
+  display: flex; flex-direction: column; justify-content: center; gap: 12px;
+}
+#now { font-size: 38px; }
+#now.long { font-size: 31px; }
+#now.longer { font-size: 25px; }
+#now span {
+  color: transparent; background: linear-gradient(90deg, var(--part) var(--sung, 0%), var(--text) var(--sung, 0%));
+  -webkit-background-clip: text; background-clip: text;
+}
+#next { font-size: 21px; color: var(--muted); }
+#wait { color: var(--part); font-size: 20px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #stage { grid-template-columns: 3fr 2fr; grid-template-rows: auto minmax(0, 1fr); }
+  #top { grid-column: 1 / -1; display: flex; align-items: center; }
+  header { flex: 0 0 60%; }
+  #song { flex: 1; padding: 0 12px; }
+  #words { min-height: 0; }
+}
+</style>
+</head>
+<body>
+
+<main id="warning" class="sheet" hidden>
+  <h1>Sing on this phone</h1>
+  <p>Your browser will say the connection isn't private. It's band3 on your own network.</p>
+  <p id="how"></p>
+  <a id="continue" class="go">Continue</a>
+</main>
+
+<main id="pick" class="sheet" hidden>
+  <h1>What are you singing?</h1>
+  <div id="parts"></div>
+  <p id="problem" role="alert"></p>
+  <a id="back" hidden>Song queue</a>
+</main>
+
+<main id="stage" hidden>
+  <div id="top">
+    <header id="switch"></header>
+    <div id="song" class="muted"></div>
+  </div>
+  <div id="view">
+    <canvas id="lane"></canvas>
+    <div id="message" role="status" hidden><span></span><button class="plain" hidden></button></div>
+  </div>
+  <div id="words">
+    <div id="wait"></div>
+    <div id="now"></div>
+    <div id="next"></div>
+  </div>
+</main>
+
+<script src="/sing/model.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const M = window.SingModel;
+const PARTS = {lead: "Lead", harm2: "Harmony 2", harm3: "Harmony 3"};
+const hash = new URLSearchParams(location.hash.slice(1));
+const now = () => performance.timeOrigin + performance.now();
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// a secure page is the only kind a browser gives the microphone
+function showWarning() {
+  const iphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  $("how").textContent = iphone ? "Tap Show Details, then visit this website."
+                                : "Tap Advanced, then Proceed.";
+  $("continue").href = "https://" + location.host + "/sing" + location.hash;
+  $("warning").hidden = false;
+}
+
+let part = null;      // being sung
+let token = "";
+let state = null;     // band3's last answer
+let lostAt = 0;       // since when it hasn't answered; 0 while it does
+let clock = new M.SongClock();
+let notes = null;     // {id, parts}, parts null while they're fetched
+let level = 0;
+let trail = [];       // {time, pitch}, what's been sung
+let context = null, stream = null, worker = null, lock = null;
+
+async function ask(what) {
+  const sent = now();
+  const reply = await fetch("/sing/api", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token, ...what}),
+    signal: AbortSignal.timeout(4000),
+  });
+  take(await reply.json(), sent, now());
+  return state;
+}
+
+function take(answer, sent, received) {
+  const song = answer.song && answer.song.id;
+  if (song !== (state && state.song && state.song.id)) {
+    clock.reset();
+    trail = [];
+    if (song && !(notes && notes.id === song)) fetchNotes(song);
+  }
+  state = answer;
+  lostAt = 0;
+  if (song && answer.ms !== undefined) clock.update(answer.ms, sent, received, answer.paused);
+  else clock.reset();
+}
+
+async function fetchNotes(id) {
+  const mine = notes = {id, parts: null};
+  while (notes === mine && !mine.parts) {
+    try {
+      const reply = await fetch("/sing/notes?shortname=" + encodeURIComponent(id));
+      if (reply.ok) mine.parts = (await reply.json()).parts;
+      else if (reply.status === 404) mine.parts = [];
+    } catch (e) {}
+    // the game is busy loading
+    if (!mine.parts) await wait(1000);
+  }
+}
+
+// The microphone as it is: what browsers do to make speech clear bends and
+// gates singing
+async function openMicrophone() {
+  stream = await navigator.mediaDevices.getUserMedia({audio: {
+    echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1,
+  }});
+  context = new AudioContext({latencyHint: "interactive"});
+  await context.audioWorklet.addModule("/sing/capture.js");
+  const node = new AudioWorkletNode(context, "capture", {channelCount: 1, channelCountMode: "explicit"});
+  const silent = new GainNode(context, {gain: 0});
+  // browsers only run what leads to the speakers
+  context.createMediaStreamSource(stream).connect(node).connect(silent).connect(context.destination);
+  worker = new Worker("/sing/capture.js");
+  worker.onmessage = (e) => hear(e.data);
+  const channel = new MessageChannel();
+  node.port.postMessage(channel.port1, [channel.port1]);
+  worker.postMessage({port: channel.port2, rate: context.sampleRate}, [channel.port2]);
+  stream.getAudioTracks()[0].onended = () => stop("The microphone was turned off");
+  await context.resume();
+}
+
+function closeMicrophone() {
+  if (worker) worker.terminate();
+  if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  if (context) context.close();
+  worker = stream = context = null;
+}
+
+function hear(message) {
+  if (message.heard) {
+    level = Math.max(message.heard.level, level * 0.8);
+    trail.push({time: message.at, pitch: message.heard.pitch});
+    if (trail.length > 200) trail.shift();
+  } else if (message.lost) {
+    lostAt = lostAt || now();
+  } else {
+    take(message.state, message.sent, message.received);
+    if (!state.ok && part) rejoin();
+  }
+}
+
+const PROBLEMS = {taken: "Someone else is singing that", full: "All of the game's microphones are in use",
+                  rate: "The game can't use this microphone"};
+
+async function join(wanted, take) {
+  const settings = stream.getAudioTracks()[0].getSettings();
+  await ask({do: "join", part: wanted, rate: context.sampleRate, take});
+  if (!state.ok) return PROBLEMS[state.error] || "The game didn't answer as expected";
+  token = state.token;
+  worker.postMessage({session: {token, rate: context.sampleRate, latency: settings.latency || context.baseLatency || 0.01}});
+  part = wanted;
+  document.body.dataset.part = part;
+  hash.set("part", part);
+  history.replaceState(null, "", "#" + hash);
+  drawSwitch();
+  return "";
+}
+
+let joining = false;
+// a tap, which is what lets a page record
+async function sing(wanted, take) {
+  if (joining) return;
+  joining = true;
+  $("problem").textContent = "";
+  try {
+    if (!context) await openMicrophone();
+    const problem = await join(wanted, take);
+    if (problem) {
+      if (!part) closeMicrophone();
+      $("problem").textContent = problem;
+      return;
+    }
+    $("pick").hidden = true;
+    $("stage").hidden = false;
+    keepAwake();
+    requestAnimationFrame(draw);
+  } catch (e) {
+    closeMicrophone();
+    stop(e.name === "NotAllowedError" ? "Allow the microphone in the browser's settings for this page"
+       : e.name === "NotFoundError" ? "This device has no microphone"
+       : "Couldn't reach the game");
+  } finally {
+    joining = false;
+  }
+}
+
+// band3 let go of this phone: it was silent for a while, or band3 restarted
+async function rejoin() {
+  if (joining) return;
+  joining = true;
+  worker.postMessage({session: null});
+  while (part) {
+    try {
+      const problem = await join(part, false);
+      if (!problem) break;
+      stop(problem);
+    } catch (e) {
+      lostAt = lostAt || now();
+      await wait(1000);
+    }
+  }
+  joining = false;
+}
+
+function stop(problem) {
+  if (token) ask({do: "leave"}).catch(() => {});
+  token = "";
+  part = null;
+  closeMicrophone();
+  if (lock) lock.release().catch(() => {});
+  lock = null;
+  $("stage").hidden = true;
+  $("pick").hidden = false;
+  $("problem").textContent = problem || "";
+  delete document.body.dataset.part;
+  pickLoop();
+}
+
+async function keepAwake() {
+  // where a browser hasn't it, the screen dims as usual
+  try { lock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (!part || document.visibilityState !== "visible") return;
+  if (context) context.resume();
+  keepAwake();
+});
+addEventListener("pagehide", () => {
+  if (token) navigator.sendBeacon("/sing/api", new Blob([JSON.stringify({do: "leave", token})], {type: "application/json"}));
+});
+
+function partButton(name, onclick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.part = name;
+  b.textContent = PARTS[name];
+  b.onclick = onclick;
+  return b;
+}
+
+function drawPick() {
+  $("parts").replaceChildren(...Object.keys(PARTS).map((name) => {
+    const taken = state && state.taken.includes(name);
+    const b = partButton(name, () => sing(name, taken));
+    // the one signed up for in the party queue
+    const yours = hash.get("from") === "party" && hash.get("part") === name;
+    if (yours) b.className = "yours";
+    if (yours || taken) {
+      const note = document.createElement("small");
+      note.textContent = taken ? "Take over from another phone" : "Your part";
+      b.append(note);
+    }
+    return b;
+  }));
+}
+
+let picking = false;
+async function pickLoop() {
+  drawPick();
+  if (picking) return;
+  picking = true;
+  while (!part) {
+    const before = state && state.taken.join();
+    try { await ask({do: "state"}); } catch (e) {}
+    if (state && state.taken.join() !== before && !joining) drawPick();
+    await wait(1500);
+  }
+  picking = false;
+}
+
+function drawSwitch() {
+  const leave = document.createElement("button");
+  leave.type = "button";
+  leave.id = "stop";
+  leave.className = "plain";
+  leave.textContent = "Stop";
+  leave.onclick = () => stop();
+  $("switch").replaceChildren(...Object.keys(PARTS).map((name) => {
+    const b = partButton(name, () => name !== part && changePart(name));
+    b.className = "plain";
+    b.textContent = PARTS[name].replace("Harmony", "Harm");
+    b.setAttribute("aria-label", PARTS[name]);
+    b.setAttribute("aria-pressed", name === part);
+    return b;
+  }), leave);
+}
+
+async function changePart(name) {
+  if (joining) return;
+  joining = true;
+  let problem;
+  try { problem = await join(name, false); } catch (e) { problem = "Couldn't reach the game"; }
+  joining = false;
+  if (problem) say(problem, "", null, 2500);
+}
+
+// a message over the notes; `until` keeps it up for that many ms
+let sayUntil = 0;
+function say(text, action, onclick, until) {
+  if (until) sayUntil = now() + until;
+  else if (now() < sayUntil) return;
+  const box = $("message"), button = box.querySelector("button");
+  box.hidden = !text;
+  if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+  button.hidden = !action;
+  button.textContent = action || "";
+  button.onclick = onclick || null;
+}
+
+function text(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+
+// what keeps the notes from showing: [message, button, what it does]
+function trouble(song) {
+  if (lostAt && now() - lostAt > 1000) return ["Reconnecting"];
+  if (context && context.state !== "running") return ["The microphone is paused", "Resume", () => context.resume()];
+  if (!state.song) return ["Waiting for a song"];
+  if (song.problem === "nobody") return ["Nobody is on vocals"];
+  if (song.problem === "solo") return ["The game has vocals on Solo", "Sing lead", () => changePart("lead")];
+  if (song.problem === "missing") return ["This song has no " + (part === "lead" ? "vocals" : PARTS[part])];
+  if (state.paused) return ["Paused"];
+  return null;
+}
+
+let shown = null;  // the phrase whose words are up
+function drawWords(phrases, ms) {
+  const at = phrases ? M.phraseAt(phrases, ms) : 0;
+  const phrase = phrases && phrases[at];
+  if (phrase !== shown) {
+    shown = phrase;
+    const words = phrase ? M.words(phrase) : [];
+    $("now").replaceChildren(...words.flatMap((w) => {
+      const span = document.createElement("span");
+      span.textContent = w.text;
+      span.word = w;
+      return w.join ? [span] : [span, " "];
+    }));
+    const length = $("now").textContent.length;
+    $("now").className = length > 56 ? "longer" : length > 28 ? "long" : "";
+    const next = phrases && phrases[at + 1];
+    text("next", next ? M.words(next).map((w) => w.text + (w.join ? "" : " ")).join("") : "");
+  }
+  for (const span of $("now").querySelectorAll("span")) {
+    const w = span.word;
+    const sung = Math.max(0, Math.min(1, (ms - w.start_ms) / Math.max(1, w.end_ms - w.start_ms)));
+    span.style.setProperty("--sung", (sung * 100).toFixed(0) + "%");
+  }
+  const left = phrase ? phrase.start_ms - ms : 0;
+  text("wait", left > 3000 ? Math.ceil(left / 1000) + " s" : "");
+}
+
+const lane = $("lane").getContext("2d");
+let low = 54, high = 70;  // the pitches the lane's edges stand for
+const BEHIND_MS = 900, AHEAD_MS = 2600;
+
+function drawLane(phrases, ms) {
+  const box = $("lane").getBoundingClientRect(), scale = window.devicePixelRatio || 1;
+  const width = Math.round(box.width * scale), height = Math.round(box.height * scale);
+  if ($("lane").width !== width || $("lane").height !== height) {
+    $("lane").width = width;
+    $("lane").height = height;
+  }
+  lane.setTransform(scale, 0, 0, scale, 0, 0);
+  lane.clearRect(0, 0, box.width, box.height);
+  const color = getComputedStyle(document.body).getPropertyValue("--part");
+  const x = (at) => (at - ms + BEHIND_MS) / (BEHIND_MS + AHEAD_MS) * box.width;
+  const line = x(ms);
+
+  if (phrases) {
+    // what's near, at an octave and a half at least, so a tube's step is a step
+    const near = M.range(phrases, ms - BEHIND_MS, ms + AHEAD_MS + 600);
+    if (near) {
+      const spare = Math.max(3, (18 - (near.high - near.low)) / 2);
+      low += (near.low - spare - low) * 0.06;
+      high += (near.high + spare - high) * 0.06;
+    }
+  }
+  const y = (pitch) => box.height - (pitch - low) / (high - low) * box.height;
+  const thick = Math.min(26, box.height / (high - low) * 1.7);
+
+  lane.lineCap = "round";
+  lane.lineJoin = "round";
+  for (const phrase of phrases || []) {
+    if (phrase.end_ms < ms - BEHIND_MS || phrase.start_ms > ms + AHEAD_MS) continue;
+    lane.fillStyle = "rgba(255, 255, 255, .12)";
+    lane.fillRect(x(phrase.end_ms), 0, 2, box.height);
+    for (const tube of M.tubes(phrase)) {
+      const first = tube.points[0], last = tube.points[tube.points.length - 1];
+      if (last.ms < ms - BEHIND_MS || first.ms > ms + AHEAD_MS) continue;
+      if (tube.spoken) {
+        lane.fillStyle = "rgba(255, 255, 255, .16)";
+        lane.beginPath();
+        lane.roundRect(x(first.ms), box.height * 0.2, Math.max(6, x(last.ms) - x(first.ms)), box.height * 0.6, 8);
+        lane.fill();
+        continue;
+      }
+      const path = new Path2D();
+      tube.points.forEach((p, i) => {
+        // the round ends stay within the note
+        const inset = Math.min(thick / 2, (x(last.ms) - x(first.ms)) / 2);
+        const at = i === 0 ? x(p.ms) + inset : i === tube.points.length - 1 ? x(p.ms) - inset : x(p.ms);
+        if (i) path.lineTo(at, y(p.pitch)); else path.moveTo(at, y(p.pitch));
+      });
+      const now = first.ms <= ms && ms < last.ms;
+      lane.strokeStyle = phrase.overdrive ? "#ffd84a" : color;
+      lane.globalAlpha = last.ms < ms ? 0.3 : now ? 1 : 0.72;
+      lane.lineWidth = thick;
+      lane.stroke(path);
+      lane.globalAlpha = 1;
+    }
+  }
+
+  lane.fillStyle = "rgba(255, 255, 255, .55)";
+  lane.fillRect(line - 1, 0, 2, box.height);
+
+  // the voice: bright on the note, red off it, in the note's octave
+  if (phrases) {
+    const offset = clock.at(0);
+    let target = null, before = null;
+    lane.lineWidth = Math.max(4, thick * 0.32);
+    for (const t of trail) {
+      const at = clock.held === null ? t.time + offset : -Infinity;
+      if (at < ms - BEHIND_MS || t.pitch === null) { before = null; continue; }
+      const asked = M.pitchAt(phrases, at);
+      if (asked !== null) target = asked;
+      const pitch = M.fold(t.pitch, target === null ? (low + high) / 2 : target);
+      const here = {x: x(at), y: y(pitch)};
+      if (before && Math.abs(before.y - here.y) < box.height / 4) {
+        lane.strokeStyle = asked === null ? "rgba(255, 255, 255, .45)" : Math.abs(pitch - asked) <= 1 ? "#fff" : "#ff6a5e";
+        lane.beginPath();
+        lane.moveTo(before.x, before.y);
+        lane.lineTo(here.x, here.y);
+        lane.stroke();
+      }
+      before = here;
+    }
+    if (before) {
+      lane.fillStyle = "#fff";
+      lane.beginPath();
+      lane.arc(line, before.y, Math.max(7, thick * 0.45), 0, 7);
+      lane.fill();
+    }
+  }
+
+  // how loud the microphone is
+  level *= 0.95;
+  const loud = Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-5) + 50) / 45));
+  lane.fillStyle = "rgba(255, 255, 255, .14)";
+  lane.fillRect(0, box.height - 8, box.width, 8);
+  lane.fillStyle = color;
+  lane.fillRect(0, box.height - 8, box.width * loud, 8);
+}
+
+function draw() {
+  if (!part) return;
+  requestAnimationFrame(draw);
+  if (!state) return;
+  const ms = clock.at(now());
+  const ready = state.song && notes && notes.id === state.song.id && notes.parts;
+  const song = ready ? M.toSing(notes, part, state.vocals) : {};
+  text("song", state.song ? state.song.title + " by " + state.song.artist : "");
+  const phrases = ms === null ? null : song.phrases;
+  drawWords(phrases, ms);
+  drawLane(phrases, ms);
+  say(...(trouble(song) || [""]));
+}
+
+if (location.protocol === "http:") {
+  showWarning();
+} else {
+  // from the party queue's page, for the part signed up for
+  if (hash.get("from") === "party") {
+    $("back").href = "http://" + location.host + "/party";
+    $("back").hidden = false;
+  }
+  $("pick").hidden = false;
+  pickLoop();
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,7 @@
 #include "src/Audio/usb_mic.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Game/Symbol.h"
+#include "src/Net/phone_mic_server.h"
 
 // Replaces the thread RB3 runs for each mic slot while usb_mics is on (see
 // Audio/usb_mic.h). The game's thread reads the XMic library; this one connects
@@ -321,6 +322,15 @@ void SetDryGain(const PPCContext& ctx, uint8_t* base, uint32_t send, float db) {
     UpdateMix(ctx, base, send);
 }
 
+// MicXbox::Poll with the game's playback of the mic silent; the game sets and
+// reads the mute on this thread too
+void PollMuted(PPCContext& ctx, uint8_t* base, uint32_t mic) {
+    const uint8_t muted = REX_LOAD_U8(mic + kMicXbox_Mute);
+    REX_STORE_U8(mic + kMicXbox_Mute, 1);
+    __imp__MicXbox__Poll(ctx, base);
+    REX_STORE_U8(mic + kMicXbox_Mute, muted);
+}
+
 // gives the game back its dry signal once band3 plays no mic
 void RestoreDrySignal(const PPCContext& ctx, uint8_t* base) {
     if (!g_dry_send || AnyUsbMicMonitored()) return;
@@ -335,11 +345,16 @@ void RestoreDrySignal(const PPCContext& ctx, uint8_t* base) {
 // plays the mic's effects at the volume the game would, and the game plays
 // only what comes after: its effects chain's dry signal is turned off, leaving
 // the reverb and the overdrive echo. A mic without effects is muted for the
-// call instead, so the game's playback stays silent.
+// call instead, so the game's playback stays silent, as is a phone's always.
 extern "C" REX_FUNC(MicXbox__Poll)
 {
     const uint32_t mic = ctx.r3.u32;
     const int slot = SlotForMic(mic);
+    if (UsbMicIsPhone(slot)) {
+        RestoreDrySignal(ctx, base);
+        PollMuted(ctx, base, mic);
+        return;
+    }
     if (slot < 0 || !UsbMicMonitored(slot)) {
         RestoreDrySignal(ctx, base);
         __imp__MicXbox__Poll(ctx, base);
@@ -359,10 +374,22 @@ extern "C" REX_FUNC(MicXbox__Poll)
         }
         __imp__MicXbox__Poll(ctx, base);
     } else {
-        // the game sets and reads the mute on this thread too
-        REX_STORE_U8(mic + kMicXbox_Mute, 1);
-        __imp__MicXbox__Poll(ctx, base);
-        REX_STORE_U8(mic + kMicXbox_Mute, muted);
+        PollMuted(ctx, base, mic);
     }
     SetUsbMicMonitorGain(slot, MonitorGain(playing, muted != 0, volume));
+}
+
+// VocalPlayer::Poll judges the singers at the time this returns: the song's (ms
+// in f1) with the calibration's offset added. A phone's voice comes later than
+// a microphone's on this PC, so the notes are judged that much later too.
+extern "C" void __imp__VocalPlayer__GetCompensatedTime(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(VocalPlayer__GetCompensatedTime) {
+    // the most it changes by in a frame, so the time judged never runs back
+    constexpr double kMaxStepMs = 1.0;
+    static double lateness = 0;
+    const double song_ms = ctx.f1.f64;
+    __imp__VocalPlayer__GetCompensatedTime(ctx, base);
+    band3::phone_mics::NoteSyncOffset(ctx.f1.f64 - song_ms);
+    lateness += std::clamp(band3::phone_mics::LatenessMs() - lateness, -kMaxStepMs, kMaxStepMs);
+    ctx.f1.f64 = static_cast<float>(ctx.f1.f64 - lateness);
 }

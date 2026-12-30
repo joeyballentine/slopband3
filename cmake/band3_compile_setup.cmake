@@ -68,6 +68,13 @@ function(band3_setup_compile target root)
                      kPartyScript js)
     band3_embed_text(${target} ${root}/web/party.css party_style.h band3::http
                      kPartyStyle css)
+    # and the page to sing on
+    band3_embed_text(${target} ${root}/web/sing.html sing_page.h band3::http
+                     kSingPage html)
+    band3_embed_text(${target} ${root}/web/sing_model.js sing_model.h band3::http
+                     kSingModel js)
+    band3_embed_text(${target} ${root}/web/sing_capture.js sing_capture.h band3::http
+                     kSingCapture js)
 
     # the build tag src/build_tag.cpp gives the log and the Liveless Rooms server
     band3_setup_build_tag(${target} ${root})

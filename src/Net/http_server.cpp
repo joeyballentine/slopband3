@@ -12,6 +12,7 @@
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -80,7 +81,14 @@
 #include "local_address.h"
 #include "lyrics.h"
 #include "milo.h"
+#include "phone_mic_server.h"
+#include "phone_mics.h"
 #include "rhythmverse.h"
+// kSingPage, kSingModel, kSingCapture: the page to sing on, web/sing.html,
+// sing_model.js and sing_capture.js, made into headers the same way
+#include "sing_capture.h"
+#include "sing_model.h"
+#include "sing_page.h"
 #include "song_downloads.h"
 #include "web_client.h"
 
@@ -114,10 +122,21 @@ constexpr int kBacklog = 64;
 constexpr size_t kMaxStreams = 4;
 // how often a stream looks at the game's state and sends what changed
 constexpr std::chrono::milliseconds kStreamTick{250};
+// Phones singing (phone_mic_server.h), on HTTPS connections kept open, apart
+// from kMaxClients. A browser opens six at most, and again after its Wi-Fi drops.
+constexpr int kMaxSecure = 48;
+constexpr int kMaxSecurePerAddress = 16;
+constexpr std::chrono::seconds kSecureIdle{30};
+// from its first byte to its last
+constexpr std::chrono::seconds kSecureRequestTime{5};
+// a page sends about a hundred, over all of its connections
+constexpr int kMaxSecureRequestsPerSecond = 300;
 // a request line and headers longer than this aren't from a browser
 constexpr size_t kMaxHead = 16 * 1024;
 // the page's POSTs are a line of JSON
 constexpr size_t kMaxBody = 4 * 1024;
+// but for a phone's microphone: Stream::kMaxPacket at kMaxRate
+constexpr size_t kMaxAudioBody = 48 * 1024;
 // the files served from game:\, as RB3E serves them from its rawfiles
 constexpr uintmax_t kMaxFile = 4 * 1024 * 1024;
 
@@ -381,41 +400,47 @@ std::optional<std::string> AlbumArt(const std::string& shortname, bool& busy) {
     return jpeg;
 }
 
-// /lyrics' replies by shortname, newest last, for kMaxLyrics songs. An empty
-// reply is a song without lyrics band3 can show (404); parsing happens here,
-// on the request's thread, so the game thread only reads the file.
+// /lyrics' and /sing/notes' replies by shortname, newest last, for kMaxLyrics
+// songs. An empty reply is a song without any band3 can show (404); parsing
+// happens here, on the request's thread, so the game thread only reads the file.
 constexpr size_t kMaxLyrics = 8;
 std::mutex g_lyrics_mutex;
-std::deque<std::pair<std::string, std::string>> g_lyrics;
+struct SongWords {
+    std::string shortname;
+    std::string lyrics;
+    std::string notes;
+};
+std::deque<SongWords> g_lyrics;
 
-// nullopt when the song has none, or the game is busy (busy says which)
-std::optional<std::string> LyricsJson(const std::string& shortname, bool& busy) {
+// nullopt when the game is busy
+std::optional<SongWords> WordsOf(const std::string& shortname) {
     {
         std::lock_guard lock(g_lyrics_mutex);
-        for (const auto& [name, json] : g_lyrics) {
-            if (name == shortname) return json.empty() ? std::nullopt : std::optional(json);
+        for (const SongWords& words : g_lyrics) {
+            if (words.shortname == shortname) return words;
         }
     }
     std::optional<std::string> file;
     if (!RunOnGameThread([&file, &shortname](PPCContext& ctx, uint8_t* base) {
             file = game::MidiFile(ctx, base, shortname);
         })) {
-        busy = true;
         return std::nullopt;
     }
-    std::string json;
+    SongWords words{shortname, {}, {}};
     if (file) {
         if (const auto midi = lyrics::ReadMidi(*file)) {
             const auto parts = lyrics::FromMidi(*midi);
-            if (!parts.empty()) json = lyrics::FormatJson(shortname, parts);
+            if (!parts.empty()) words.lyrics = lyrics::FormatJson(shortname, parts);
+            const auto notes = lyrics::NotesFromMidi(*midi);
+            if (!notes.empty()) words.notes = lyrics::FormatNotesJson(notes);
         } else {
             REXLOG_WARN("Web server: {}'s MIDI file isn't one band3 can read", shortname);
         }
     }
     std::lock_guard lock(g_lyrics_mutex);
-    g_lyrics.emplace_back(shortname, json);
+    g_lyrics.push_back(words);
     if (g_lyrics.size() > kMaxLyrics) g_lyrics.pop_front();
-    return json.empty() ? std::nullopt : std::optional(json);
+    return words;
 }
 
 // /game_asset's replies (game_assets.h's AssetCache), the newest kMaxAssets.
@@ -631,6 +656,47 @@ std::string Party(const Request& request, Endpoint endpoint, const std::string& 
     }
 }
 
+// What HTTPS serves: the page to sing on and what it asks, and nothing else.
+// Plain HTTP serves only the page, which leads here.
+std::string Sing(const Request& request) {
+    constexpr std::string_view kScript = "text/javascript; charset=utf-8";
+    auto reply = [](int status, std::string_view type, std::string_view body) {
+        return Response(status, type, body, false, 0, true);
+    };
+    const Route route = MatchRoute(request.target);
+    const bool post = route.endpoint == Endpoint::kSingApi || route.endpoint == Endpoint::kSingAudio;
+    if (request.method != (post ? "POST" : "GET")) {
+        return reply(405, kText, post ? "Only POST is supported" : "Only GET is supported");
+    }
+    switch (route.endpoint) {
+        case Endpoint::kSing:
+            return reply(200, "text/html; charset=utf-8", kSingPage);
+        case Endpoint::kSingModel:
+            return reply(200, kScript, kSingModel);
+        case Endpoint::kSingCapture:
+            return reply(200, kScript, kSingCapture);
+        case Endpoint::kSingNotes: {
+            const auto words = WordsOf(route.argument);
+            if (!words) return reply(503, kText, "The game is busy, try again");
+            if (words->notes.empty()) return reply(404, kText, "No vocals for that shortname");
+            return reply(200, "application/json", words->notes);
+        }
+        // these types only, as /rv/download: another site's page can't send them
+        case Endpoint::kSingApi:
+            if (!request.content_type.starts_with("application/json")) {
+                return reply(415, kText, "Send the request as JSON");
+            }
+            return reply(200, "application/json", phone_mics::Api(request.body));
+        case Endpoint::kSingAudio:
+            if (request.content_type != "application/octet-stream") {
+                return reply(415, kText, "Send the samples as application/octet-stream");
+            }
+            return reply(200, "application/json", phone_mics::Audio(request.target, request.body));
+        default:
+            return reply(404, kText, "Not Found");
+    }
+}
+
 // `client`: the address it came from
 std::string Handle(const Request& request, const std::string& client) {
     const bool cors = REXCVAR_GET(http_allow_cors);
@@ -788,13 +854,24 @@ std::string Handle(const Request& request, const std::string& client) {
         case Endpoint::kKaraokeModel:
             return Response(200, "text/javascript; charset=utf-8", kKaraokeModel, cors);
         case Endpoint::kLyrics: {
-            bool busy = false;
-            if (auto json = LyricsJson(route.argument, busy)) {
-                return Response(200, "application/json", *json, cors);
-            }
-            if (busy) return Busy(cors);
-            return Response(404, kText, "No lyrics for that shortname", cors);
+            const auto words = WordsOf(route.argument);
+            if (!words) return Busy(cors);
+            if (words->lyrics.empty()) return Response(404, kText, "No lyrics for that shortname", cors);
+            return Response(200, "application/json", words->lyrics, cors);
         }
+        case Endpoint::kSing: {
+            // the page leads to itself over HTTPS
+            const std::string problem = phone_mics::Unavailable();
+            if (!problem.empty()) return Response(404, kText, problem, cors);
+            return Response(200, "text/html; charset=utf-8", kSingPage, cors);
+        }
+        case Endpoint::kSingModel:
+            return Response(200, "text/javascript; charset=utf-8", kSingModel, cors);
+        case Endpoint::kSingCapture:
+        case Endpoint::kSingNotes:
+        case Endpoint::kSingApi:
+        case Endpoint::kSingAudio:
+            break;  // Sing's, over HTTPS
         case Endpoint::kLiveEvents:
             break;  // Serve streams it before Handle; a POST lands here as a 405 first
         case Endpoint::kGameTexture:
@@ -853,6 +930,25 @@ void SetTimeouts(socket_t s) {
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 #endif
+}
+
+// select()'s answer for `s` within kStopCheck: 0 for nothing to read, negative
+// for a failure
+int WaitReadable(socket_t s) {
+#ifndef _WIN32
+    // past what an fd_set can hold
+    if (s >= FD_SETSIZE) return -1;
+#endif
+    fd_set read;
+    FD_ZERO(&read);
+    FD_SET(s, &read);
+    timeval timeout{0, static_cast<long>(kStopCheck.count() * 1000)};
+#ifdef _WIN32
+    const int nfds = 0;  // ignored on Windows
+#else
+    const int nfds = s + 1;
+#endif
+    return select(nfds, &read, nullptr, nullptr, &timeout);
 }
 
 // where the server listens while it does (ListeningOn)
@@ -920,6 +1016,7 @@ public:
         }
         REXLOG_INFO("Web server: listening on {}:{}, open http://{}:{}/",
                     startup.http_address, port, shown, port);
+        phone_mics::Start(startup.http_address);
         // newer versions of what band3 downloaded, for the RhythmVerse tab
         if (REXCVAR_GET(http_rhythmverse)) rhythmverse::CheckForUpdates(true);
     }
@@ -946,11 +1043,12 @@ public:
         {
             std::unique_lock lock(clients_mutex_);
             if (!clients_cv_.wait_for(lock, kClientTimeout + kGameTimeout,
-                                      [this] { return clients_ == 0 && streams_ == 0; })) {
+                                      [this] { return clients_ == 0 && streams_ == 0 && secure_.empty(); })) {
                 REXLOG_WARN("Web server: {} request(s) still running at shutdown",
-                            clients_ + streams_);
+                            clients_ + streams_ + static_cast<int>(secure_.size()));
             }
         }
+        phone_mics::Stop();
         CloseSocket(listener_);
         listener_ = kNoSocket;
     }
@@ -958,16 +1056,8 @@ public:
 private:
     void Run() {
         while (!stopping_) {
-            fd_set read;
-            FD_ZERO(&read);
-            FD_SET(listener_, &read);
-            timeval timeout{0, static_cast<long>(kStopCheck.count() * 1000)};
-#ifdef _WIN32
-            const int nfds = 0;  // ignored on Windows
-#else
-            const int nfds = listener_ + 1;
-#endif
-            const int n = select(nfds, &read, nullptr, nullptr, &timeout);
+            phone_mics::Tick();
+            const int n = WaitReadable(listener_);
             if (n < 0) {
                 REXLOG_WARN("Web server: select failed, the server stops");
                 break;
@@ -1006,6 +1096,12 @@ private:
     // one request per connection, as RB3E serves them
     void Serve(socket_t client, const std::string& address) {
         SetTimeouts(client);
+        char first = 0;
+        if (recv(client, &first, 1, MSG_PEEK) != 1) return;
+        if (net::tls::IsClientHello(static_cast<uint8_t>(first))) {
+            ServeSecure(client, address);
+            return;
+        }
         std::string head;
         while (head.find("\r\n\r\n") == std::string::npos) {
             if (head.size() > kMaxHead || stopping_) return;
@@ -1040,6 +1136,85 @@ private:
             return;
         }
         SendAll(client, Handle(*request, address));
+    }
+
+    // A phone singing: this connection's thread answers its requests, one after
+    // another, until it goes, idles or misbehaves. It gives up its request slot,
+    // as a stream does.
+    void ServeSecure(socket_t client, const std::string& address) {
+        const auto tls = phone_mics::Tls();
+        if (!tls) return;
+        {
+            std::lock_guard lock(clients_mutex_);
+            if (secure_.size() >= kMaxSecure || secure_.count(address) >= kMaxSecurePerAddress) return;
+            secure_.insert(address);
+            clients_--;
+            clients_cv_.notify_all();
+        }
+        // a reply waits for no more to send with it
+        const int no_delay = 1;
+        setsockopt(client, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&no_delay), sizeof(no_delay));
+        if (const auto connection =
+                tls->Accept(static_cast<uint64_t>(client), std::chrono::steady_clock::now() + kSecureRequestTime)) {
+            std::string received;
+            auto second = std::chrono::steady_clock::now();
+            int requests = 0;
+            while (WaitForMore(client, *connection, received) && ServeSecureRequest(*connection, received)) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now - second > std::chrono::seconds(1)) {
+                    second = now;
+                    requests = 0;
+                }
+                if (++requests > kMaxSecureRequestsPerSecond) break;
+            }
+        }
+        // back among the clients, which the connection's thread counts out
+        std::lock_guard lock(clients_mutex_);
+        secure_.erase(secure_.find(address));
+        clients_++;
+    }
+
+    // false once nothing has come for kSecureIdle, or the server stops
+    bool WaitForMore(socket_t client, const net::tls::Connection& connection, const std::string& received) {
+        const auto until = std::chrono::steady_clock::now() + kSecureIdle;
+        while (!stopping_ && std::chrono::steady_clock::now() < until) {
+            if (!received.empty() || connection.Pending()) return true;
+            if (const int n = WaitReadable(client); n != 0) return n > 0;
+        }
+        return false;
+    }
+
+    // `received`: what has come, and after it what came past this request.
+    // False when the connection is done.
+    static bool ServeSecureRequest(net::tls::Connection& connection, std::string& received) {
+        connection.SetDeadline(std::chrono::steady_clock::now() + kSecureRequestTime);
+        auto more = [&connection, &received] {
+            char buf[4096];
+            const size_t n = connection.Read(buf, sizeof(buf));
+            received.append(buf, n);
+            return n > 0;
+        };
+        size_t head_end = 0;
+        while ((head_end = received.find("\r\n\r\n")) == std::string::npos) {
+            if (received.size() > kMaxHead || !more()) return false;
+        }
+        head_end += 4;
+        std::optional<Request> request = ParseRequest(std::string_view(received).substr(0, head_end));
+        if (!request) {
+            connection.Write(Response(400, kText, "Bad Request", false));
+            return false;
+        }
+        const bool audio = MatchRoute(request->target).endpoint == Endpoint::kSingAudio;
+        if (request->content_length > (audio ? kMaxAudioBody : kMaxBody)) {
+            connection.Write(Response(413, kText, "Too much was sent", false));
+            return false;
+        }
+        while (received.size() < head_end + request->content_length) {
+            if (!more()) return false;
+        }
+        request->body = received.substr(head_end, request->content_length);
+        received.erase(0, head_end + request->content_length);
+        return connection.Write(Sing(*request));
     }
 
     // /live/events: this connection's thread writes the stream until the
@@ -1090,6 +1265,7 @@ private:
     std::condition_variable clients_cv_;
     int clients_ = 0;
     int streams_ = 0;  // of the connections, those streaming /live/events
+    std::multiset<std::string> secure_;  // and those over HTTPS, by address
     live::StreamSlots stream_slots_{kMaxStreams};
 };
 

@@ -65,6 +65,7 @@ add_executable(band3_tests
     song_pause_test.cpp
     song_state_test.cpp
     usb_mic_test.cpp
+    phone_mic_test.cpp
     mic_fx_test.cpp
     game_status_test.cpp
     player_slots_test.cpp
@@ -242,6 +243,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/ThirdParty/lz4/lz4.c
     ${BAND3_ROOT}/src/Audio/mic_mapping_status.cpp
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
+    ${BAND3_ROOT}/src/Audio/phone_mic.cpp
+    ${BAND3_ROOT}/src/Net/phone_mics.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
     ${BAND3_ROOT}/src/Audio/mix_recorder.cpp

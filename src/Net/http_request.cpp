@@ -206,6 +206,19 @@ Route MatchRoute(std::string_view target) {
         route.endpoint = Endpoint::kKaraoke;
     } else if (bare == "/karaoke/model.js") {
         route.endpoint = Endpoint::kKaraokeModel;
+    } else if (bare == "/sing") {
+        route.endpoint = Endpoint::kSing;
+    } else if (bare == "/sing/model.js") {
+        route.endpoint = Endpoint::kSingModel;
+    } else if (bare == "/sing/capture.js") {
+        route.endpoint = Endpoint::kSingCapture;
+    } else if (target.starts_with("/sing/notes?shortname=")) {
+        route.endpoint = Endpoint::kSingNotes;
+        route.argument = QueryParam(target, "shortname").value_or("");
+    } else if (target == "/sing/api") {
+        route.endpoint = Endpoint::kSingApi;
+    } else if (bare == "/sing/audio") {
+        route.endpoint = Endpoint::kSingAudio;
     } else if (bare == "/history/summary") {
         route.endpoint = Endpoint::kHistorySummary;
     } else if (bare == "/history/runs") {
@@ -380,7 +393,7 @@ std::string FormatSongDetails(const std::vector<SongDetails>& songs) {
 }
 
 std::string Response(int status, std::string_view content_type, std::string_view body,
-                     bool cors, int max_age) {
+                     bool cors, int max_age, bool keep_open) {
     std::string out = "HTTP/1.1 " + std::to_string(status) + " " +
                       std::string(StatusText(status)) + "\r\n";
     out += "Server: band3\r\n";
@@ -391,7 +404,7 @@ std::string Response(int status, std::string_view content_type, std::string_view
     out += max_age > 0 ? "Cache-Control: max-age=" + std::to_string(max_age) + "\r\n"
                        : std::string("Cache-Control: no-store\r\n");
     if (cors) out += "Access-Control-Allow-Origin: *\r\n";
-    out += "Connection: close\r\n\r\n";
+    out += keep_open ? "Connection: keep-alive\r\n\r\n" : "Connection: close\r\n\r\n";
     out += body;
     return out;
 }

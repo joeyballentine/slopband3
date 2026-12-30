@@ -30,8 +30,8 @@ header {
 .bar { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: center; }
 .bar + .bar { margin-top: 8px; }
 h1 { font-size: 18px; margin: 0 8px 0 0; white-space: nowrap; }
-#karaoke-link { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; margin-left: 4px; }
-#karaoke-link:hover { color: var(--accent); }
+#karaoke-link, #sing-link { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; margin-left: 4px; }
+#karaoke-link:hover, #sing-link:hover { color: var(--accent); }
 /* a dark tile in both themes: the icon's "3" is white */
 .logo {
   flex: none; width: 40px; height: 40px; padding: 4px; border-radius: 8px;
@@ -243,6 +243,7 @@ li > .tag.games { grid-column: 4; grid-row: 1 / span 2; max-width: 160px; overfl
     <h1>band3</h1>
     <input id="search" type="search" placeholder="Search songs, artists, albums" autocomplete="off">
     <a id="karaoke-link" href="/karaoke" target="_blank" rel="noopener">Karaoke</a>
+    <a id="sing-link" href="/sing" target="_blank" rel="noopener" hidden>Sing</a>
   </div>
   <div class="bar">
     <div class="tabs" id="tabs" hidden>
@@ -1892,6 +1893,8 @@ $("sort").addEventListener("change", () => {
   filter();
 });
 $("more").addEventListener("click", showMore);
+// only where band3 takes phones as microphones
+fetch("/sing").then(r => { $("sing-link").hidden = !r.ok; }, () => {});
 load();
 </script>
 </body>

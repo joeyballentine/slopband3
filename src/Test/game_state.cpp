@@ -45,6 +45,7 @@ void GameState::SetSong(std::string name, std::string artist, std::string shortn
 void GameState::SetSongTime(int32_t ms) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.song_ms = ms;
+    state_.song_at = std::chrono::steady_clock::now();
 }
 
 void GameState::SetVenue(std::string venue) {

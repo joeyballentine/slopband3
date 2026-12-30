@@ -290,6 +290,8 @@ The page lists the song library with album art and part difficulties, searchable
   and **RhythmVerse** searches custom songs to download ([RhythmVerse](#rhythmverse)).
 - **History** lists the songs you've finished, and the library sorts and filters by them
   ([Score history](#score-history)).
+- **Sing** makes a phone a microphone
+  ([Phones as microphones](instruments.md#phones-as-microphones)).
 
 It answers RB3Enhanced's API, so RB3E's page and tools written for it work too, and an
 `rb3e_index.html` at `game:\` (the user data root's `game` folder, or the game data folder)
@@ -331,6 +333,10 @@ that instrument. It shows beside their name; they still choose it in the game be
 **You're up.** When someone's song is next and the last one is ending, or the host starts it, the
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
 needs the page open: a locked phone shows nothing, so the game's screen says it too.
+
+**Singing.** Someone signed up for vocals or a harmony can press **Sing on this phone** when their
+song is up, and use the phone as their microphone
+([Phones as microphones](instruments.md#phones-as-microphones)).
 
 **Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
 band joins it, even during a song: its player chooses a part and a difficulty while the others

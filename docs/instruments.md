@@ -232,6 +232,35 @@ test yet.
 - **Instrument Lab:** the **Microphones** tab shows what records each slot, whether the game
   has connected it and how much audio it has taken (also logged as `USB mics: ...`).
 
+### Phones as microphones
+
+A phone on the same network can stand in for a microphone, and shows its singer the notes and
+words to sing.
+
+1. Turn on **Web song browser** (`http_enabled`, Settings > Other Apps) and restart. **PC
+   microphones** has to be on as well.
+2. On the phone, open the web server's address with `/sing` after it, such as
+   `http://192.168.1.20:21070/sing`. The song browser's **Sing** link and the party queue's
+   **Sing on this phone** button go there too.
+3. Press **Continue**. The browser says the connection isn't private: press **Show Details**, then
+   **visit this website** on an iPhone, or **Advanced**, then **Proceed** on Android. Browsers give
+   a page the microphone only over HTTPS, and band3 makes its own certificate for it. The browser
+   asks again if this PC's address changes.
+4. Pick **Lead**, **Harmony 2** or **Harmony 3**, and allow the microphone.
+5. Choose Solo or Harmony in the game.
+
+One phone sings each part, so up to three can sing together. A phone takes the place of the
+system's default microphone, but not of one named in `usb_mic_devices`.
+
+- The game doesn't play phones' voices back.
+- band3 takes the phone's delay into account when the game scores it. With a microphone from
+  `usb_mic_devices` singing as well, it can't: the game judges all the singers at one moment.
+- Keep the page open and the phone awake. band3 lets go of a phone that sends nothing for five
+  seconds.
+- It works when band3 runs on Windows.
+
+### Hearing yourself
+
 The game plays your voice back about 80 ms late. **Hear yourself sooner**
 (`usb_mic_monitor`, under Microphones) has band3 play the mics to the speakers itself, in
 about 30 ms, through its own copy of the game's mic EQ and compressor. The game still adds its

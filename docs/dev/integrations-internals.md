@@ -193,6 +193,36 @@ Served only on your network, for `/karaoke` and other pages:
 | `/lyrics?shortname=` | the song's lyrics from its MIDI file: `{"shortname", "parts": [{"part": "lead" \| "harm1" \| "harm2" \| "harm3", "lines": [{"start_ms", "end_ms", "overdrive", "syllables": [{"start_ms", "end_ms", "text", "join", "spoken"}]}]}]}` (`overdrive`: an overdrive phrase covers the line, PART VOCALS' for the lead, HARM1's for the harmonies); 404 for a song without vocals, 503 while the game is busy |
 | `/live/events` | server-sent events: `state` (`screen`, `in_game`, `paused`, `song` {`shortname`, `title`, `artist`, `length_ms`} or null, `vocals` `none` \| `lead` \| `harmonies`, `band`: four slots, each null or {`part` (as `/song_details` names parts), `difficulty` as the game gives it, 0 easy to 3 expert}) whenever it changes, and `clock` (`song_ms`, the game's song clock; `score`, the band's) four times a second during a song. Four streams at once: a fifth takes the place of the one open longest (a device asleep can keep its connection open), which gets `evicted` and stops; its page offers a tap to follow the game again |
 
+### Phones as microphones
+
+`web/sing.html` is the page, with `sing_model.js` (its clock, parts and pitch detection, tested by
+`node --test tools/test_sing_model.js`) and `sing_capture.js` (the audio worklet that records and
+the worker that sends). All of this is over HTTPS, on the web server's own port: a connection
+whose first byte is a TLS ClientHello gets HTTPS, and only these paths.
+
+| Request | Answer |
+|---|---|
+| `/sing` | the page. Over plain HTTP it only leads to itself over HTTPS; 404 when phones can't be microphones here, with the reason |
+| `/sing/notes?shortname=` | what there is to sing: `{"parts": [{"part", "phrases": [{"start_ms", "end_ms", "overdrive", "notes": [{"start_ms", "end_ms", "pitch", "text", "join", "spoken", "slide"}]}]}]}`, with parts as `/lyrics` names them |
+| `POST /sing/api` `{"do": ...}` | `join` (`part` `lead`, `harm2` or `harm3`, the microphone's `rate` in Hz, `take` to take the part from another phone), `leave` or `state`, with the `token` that `join` gave |
+| `POST /sing/audio?token=&at=&delay=` | a few milliseconds of 16-bit little-endian mono samples (`application/octet-stream`). `at` is how many were recorded before them, `delay` how many ms they took to get here |
+
+The last two answer `{"ok", "error", "token", "taken", "song", "ms", "paused", "vocals"}`. `ms` is
+where the song is as the singer hears it, calibration included. The page keeps its clock by `ms` and the round trip.
+
+- **Certificate:** `web_server_certificate.bin` in the user data folder holds a self-signed
+  certificate and its private key, encrypted for the Windows user (DPAPI). band3 makes another when
+  this PC's address changes or 30 days before it runs out. The key is also in the user's
+  Windows key store, where Schannel needs it.
+- **Audio:** `src/Audio/phone_mic.cpp` evens out the arrivals. It holds audio back by what the
+  last four seconds needed, 80 ms at most, and drops what comes later than that. It reads at
+  slightly over or under 48 kHz to follow the phone's clock.
+- **Scoring:** the game judges vocals at the time `VocalPlayer::GetCompensatedTime` returns. band3
+  takes the phones' delay off it (`src/Hooks/usb_mic.cpp`).
+- **Limits:** 48 HTTPS connections, 16 from one address, 300 requests a second on each. One phone
+  sings a part, and lets go after five seconds without audio.
+- **Linux and macOS:** `src/Net/tls_server.cpp` has no HTTPS there, so `/sing` is a 404.
+
 ### Party queue endpoints
 
 `src/Party` has the queue. `party_queue` (whose turn, sign-ups), `menu_lock` (what the

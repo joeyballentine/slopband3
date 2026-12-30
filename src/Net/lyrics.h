@@ -106,4 +106,34 @@ std::vector<Part> FromMidi(const MidiFile& midi);
 //   "overdrive":..., "syllables":[{"start_ms":..., "end_ms":..., "text":..., "join":..., "spoken":...}]}]}]}
 std::string FormatJson(std::string_view shortname, const std::vector<Part>& parts);
 
+// What there is to sing, for a singer's phone (web/sing.html): the pitches,
+// and the words the game hides because another part shows them.
+struct SungNote {
+    int32_t start_ms = 0;
+    int32_t end_ms = 0;
+    int pitch = 0;        // as MIDI numbers it
+    std::string text;     // empty for a slide
+    bool join = false;    // runs into the next note's text with no space
+    bool spoken = false;  // no pitch
+    bool slide = false;   // carries the note before on to this pitch
+};
+struct SungPhrase {
+    int32_t start_ms = 0;
+    int32_t end_ms = 0;
+    std::vector<SungNote> notes;
+    bool overdrive = false;
+};
+struct SungPart {
+    std::string part;  // as Part's
+    std::vector<SungPhrase> phrases;
+};
+
+// the parts that have notes, and their phrases that do, as FromMidi finds them
+std::vector<SungPart> NotesFromMidi(const MidiFile& midi);
+
+// what /sing/notes?shortname= replies:
+// {"parts":[{"part":..., "phrases":[{"start_ms":..., "end_ms":..., "overdrive":...,
+//   "notes":[{"start_ms":..., "end_ms":..., "pitch":..., "text":..., "join":..., "spoken":..., "slide":...}]}]}]}
+std::string FormatNotesJson(const std::vector<SungPart>& parts);
+
 }

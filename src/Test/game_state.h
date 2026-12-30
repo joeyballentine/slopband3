@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <optional>
@@ -98,6 +99,8 @@ struct GameStateSnapshot {
     // clock, read each frame during it); -1 until it's read
     int32_t song_length_ms = 0;
     int32_t song_ms = -1;
+    // when song_ms was read
+    std::chrono::steady_clock::time_point song_at{};
     std::string venue;
     // the game mode (GameMode's mMode: init on the main menu, qp_coop in
     // Quickplay, h2h_duel...), as GameMode::SetMode last set it

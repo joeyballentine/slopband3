@@ -97,6 +97,18 @@ $("name").onclick = () => sheet((d, close) => {
 const mineIn = (entry) => entry.slots.filter((s) => s.guest === state.me.id).map((s) => s.part);
 const names = (parts) => parts.map((p) => PART_NAMES[p].toLowerCase()).join(" and ");
 
+// whether band3 takes phones as microphones (/sing)
+let phonesSing = false;
+fetch("/sing").then((reply) => { phonesSing = reply.ok; }, () => {});
+
+// to the page to sing on, for whoever has signed up for a vocal part
+function singButtons(parts) {
+  const sung = parts.find(singing);
+  if (!phonesSing || !sung) return [];
+  const part = sung === "vocals" ? "lead" : sung;
+  return [button("Sing on this phone", "", () => { location.href = "/sing#from=party&part=" + part; })];
+}
+
 // asks what they'll play on the first time, and remembers it for the instrument
 function signUp(entry, part) {
   if (state.me.difficulty[part]) return act("signup", {entry: entry.id, part});
@@ -210,6 +222,10 @@ function drawNow() {
     wide.append(chips);
   }
   wide.append(bar);
+  for (const b of state.current ? singButtons(mineIn(state.current)) : []) {
+    b.style.marginTop = "12px";
+    wide.append(b);
+  }
   box.append(wide);
   // the picture stays while it's the same song
   const old = $("now").querySelector(".art");
@@ -250,7 +266,8 @@ function drawUp() {
       d.append(el("h3", "", "Playing with you"), chips);
     }
     const actions = el("div", "actions");
-    actions.append(button("On my way", "", close), button("I can't play this one", "plain", async () => {
+    const sing = singButtons(mineIn(entry));
+    actions.append(...sing, button("On my way", sing.length ? "plain" : "", close), button("I can't play this one", "plain", async () => {
       for (const s of mine) await act("leave", {entry: entry.id, part: s.part});
       close();
     }));

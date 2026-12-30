@@ -2,9 +2,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
+#include "phone_mic.h"
 #include "usb_mic.h"
 
 // Records the microphones the game's mic slots sing through (see usb_mic.h),
@@ -32,7 +34,7 @@ void StopUsbMics();
 // threads run
 bool UsbMicsRunning();
 
-// whether a microphone (or the test tone) feeds mic slot `slot` (0-3)
+// whether a microphone, a phone or the test tone feeds mic slot `slot` (0-3)
 bool UsbMicReady(int slot);
 
 // Closes the microphone recording mic slot `slot` and opens it again at once,
@@ -42,6 +44,17 @@ void ReopenUsbMic(int slot);
 
 // the PCM ready for `slot`, up to out.size() bytes; returns the bytes written
 size_t ReadUsbMic(int slot, std::span<uint8_t> out);
+
+// A phone (src/Net/phone_mic_server.h) feeds a slot until it's detached, in
+// place of whatever this PC records for it. Nothing plays a phone to the
+// speakers: held up to be read, it would hear itself in them and howl.
+void AttachPhone(int slot, std::shared_ptr<phone_mic::Stream> stream);
+void DetachPhone(int slot);
+bool UsbMicIsPhone(int slot);
+
+// what this PC records for a slot, a phone aside
+enum class MicSource { kNone, kDefaultDevice, kChosenDevice };
+MicSource UsbMicSource(int slot);
 
 // Monitoring (usb_mic_monitor, see usb_mic.h): whether band3 plays `slot` to
 // the speakers itself (silently under audio_mute). Off while the setting is, or if

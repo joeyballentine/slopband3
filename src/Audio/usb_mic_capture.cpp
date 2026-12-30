@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -75,6 +76,8 @@ struct MicSlot {
     std::string name;
     // logged that it isn't there or won't open, so each scan doesn't repeat it
     bool reported_missing = false;
+    // a phone singing into the slot instead (AttachPhone)
+    std::shared_ptr<phone_mic::Stream> phone;
     // usb_mic_monitor: the slot played to the speakers, the game's volume for
     // it (0 while the game doesn't play it back), and its mic effects
     SDL_AudioStream* monitor = nullptr;
@@ -181,7 +184,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             // SDL's stream or PipeWire's (pipewire_audio)
-            if (!running_ || tone_ || !Recording(slots_[slot])) return;
+            if (!running_ || tone_ || slots_[slot].phone || !Recording(slots_[slot])) return;
         }
         Close(slots_[slot]);
         ScanLocked();
@@ -191,8 +194,29 @@ public:
         if (slot < 0 || slot >= kSlots) return false;
         std::lock_guard<std::mutex> lock(mutex_);
         if (!running_) return false;
+        if (slots_[slot].phone) return true;
         if (tone_) return slot == 0;
         return Recording(slots_[slot]);
+    }
+
+    void SetPhone(int slot, std::shared_ptr<phone_mic::Stream> phone) {
+        if (slot < 0 || slot >= kSlots) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        slots_[slot].phone = std::move(phone);
+    }
+
+    bool IsPhone(int slot) {
+        if (slot < 0 || slot >= kSlots) return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        return slots_[slot].phone != nullptr;
+    }
+
+    MicSource Source(int slot) {
+        if (slot < 0 || slot >= kSlots) return MicSource::kNone;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (tone_) return slot == 0 ? MicSource::kDefaultDevice : MicSource::kNone;
+        if (!Recording(slots_[slot])) return MicSource::kNone;
+        return slots_[slot].use_default ? MicSource::kDefaultDevice : MicSource::kChosenDevice;
     }
 
     // the game side's progress, reported by Hooks/usb_mic.cpp
@@ -211,7 +235,9 @@ public:
         status.devices = device_names_;
         for (int i = 0; i < kSlots; i++) {
             status.slots[i] = game_side_[i];
-            if (tone_) {
+            if (slots_[i].phone) {
+                status.slots[i].device = "a phone";
+            } else if (tone_) {
                 if (i == 0) status.slots[i].device = "test tone";
             } else if (Recording(slots_[i])) {
                 status.slots[i].device = slots_[i].name;
@@ -238,6 +264,7 @@ public:
         out = out.first(out.size() & ~size_t{1});
         std::lock_guard<std::mutex> lock(mutex_);
         if (!running_) return 0;
+        if (slots_[slot].phone) return slots_[slot].phone->Read(out, Clock::now());
         if (tone_) return slot == 0 ? tone_->Read(out, Clock::now()) : 0;
 
         if (slots_[slot].pw) return pw::ReadMic(slot, out);
@@ -251,7 +278,7 @@ public:
     bool Monitored(int slot) {
         if (slot < 0 || slot >= kSlots) return false;
         std::lock_guard<std::mutex> lock(mutex_);
-        return Monitoring(slots_[slot]);
+        return Monitoring(slots_[slot]) && !slots_[slot].phone;
     }
 
     bool AnyMonitored() {
@@ -264,7 +291,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         MicSlot& s = slots_[slot];
         // nothing to hear while the game doesn't play the mic back
-        if (!s.monitor || s.monitor_gain <= 0.0f) return;
+        if (s.phone || !s.monitor || s.monitor_gain <= 0.0f) return;
         // stereo floats queued, in mono 16-bit bytes as MonitorFallenBehind counts
         const auto queued = static_cast<size_t>(SDL_GetAudioStreamQueued(s.monitor)) / 4;
         s.monitor_queued_ms = static_cast<float>(queued) * 1000.0f / (kSampleRate * 2);
@@ -640,6 +667,16 @@ bool UsbMicReady(int slot) { return GetCapture().Ready(slot); }
 void ReopenUsbMic(int slot) { GetCapture().Reopen(slot); }
 
 size_t ReadUsbMic(int slot, std::span<uint8_t> out) { return GetCapture().Read(slot, out); }
+
+void AttachPhone(int slot, std::shared_ptr<phone_mic::Stream> stream) {
+    GetCapture().SetPhone(slot, std::move(stream));
+}
+
+void DetachPhone(int slot) { GetCapture().SetPhone(slot, nullptr); }
+
+bool UsbMicIsPhone(int slot) { return GetCapture().IsPhone(slot); }
+
+MicSource UsbMicSource(int slot) { return GetCapture().Source(slot); }
 
 void NoteUsbMicThread(int slot) {
     GetCapture().UpdateGameSide(slot, [](UsbMicSlotStatus& s) { s.thread = true; });

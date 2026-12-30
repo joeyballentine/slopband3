@@ -403,3 +403,65 @@ TEST_CASE("harmony parts take HARM1's overdrive, and only HARM1's") {
     REQUIRE(lead.size() == 1);
     CHECK(!lead[0].lines.at(0).overdrive);
 }
+
+TEST_CASE("a singer gets every note to sing, slides and the words the game hides included") {
+    const auto midi = ReadMidi(Smf(480, {Track()
+                                             .Name("PART VOCALS")
+                                             .Note(0, 1920, 105)
+                                             .Note(0, 240, 60).Lyric(0, "Oh-")
+                                             .Note(240, 240, 64).Lyric(240, "+")
+                                             .Note(480, 240, 62).Lyric(480, "gone$")
+                                             .Note(960, 240, 60).Lyric(960, "hey#")
+                                             // after the phrase
+                                             .Note(2400, 240, 60).Lyric(2400, "stray")
+                                             .Chunk()}));
+    REQUIRE(midi);
+    const auto parts = NotesFromMidi(*midi);
+    REQUIRE(parts.size() == 1);
+    CHECK(parts[0].part == "lead");
+    REQUIRE(parts[0].phrases.size() == 1);
+    CHECK(parts[0].phrases[0].start_ms == 0);
+    CHECK(parts[0].phrases[0].end_ms == 2000);
+    const auto& notes = parts[0].phrases[0].notes;
+    REQUIRE(notes.size() == 4);
+    CHECK(notes[0].text == "Oh");
+    CHECK(notes[0].join);
+    CHECK(notes[0].pitch == 60);
+    CHECK(!notes[0].slide);
+    CHECK(notes[1].slide);
+    CHECK(notes[1].pitch == 64);
+    CHECK(notes[1].start_ms == 250);
+    CHECK(notes[1].end_ms == 500);
+    CHECK(notes[2].text == "gone");
+    CHECK(notes[3].spoken);
+}
+
+TEST_CASE("a harmony whose words are all another part's still has its notes") {
+    const auto midi = ReadMidi(Smf(480, {Track()
+                                             .Name("HARM1")
+                                             .Note(0, 960, 105)
+                                             .Note(0, 240, 60).Lyric(0, "high")
+                                             .Note(0, 480, 116)
+                                             .Chunk(),
+                                         Track().Name("HARM2").Note(0, 240, 55).Lyric(0, "$high").Chunk()}));
+    REQUIRE(midi);
+    CHECK(FromMidi(*midi).size() == 1);
+    const auto parts = NotesFromMidi(*midi);
+    REQUIRE(parts.size() == 2);
+    CHECK(parts[1].part == "harm2");
+    CHECK(parts[1].phrases.at(0).notes.at(0).text == "high");
+    CHECK(parts[1].phrases.at(0).notes.at(0).pitch == 55);
+    CHECK(parts[1].phrases.at(0).overdrive);
+}
+
+TEST_CASE("the notes' JSON lists parts, phrases and notes") {
+    const SungPart part{"harm2", {SungPhrase{500, 2000, {SungNote{500, 750, 60, "\"a\"", true, false, false},
+                                                         SungNote{750, 900, 62, "", false, true, true}},
+                                             true}}};
+    CHECK(FormatNotesJson({part}) ==
+          "{\"parts\":[{\"part\":\"harm2\",\"phrases\":[{\"start_ms\":500,\"end_ms\":2000,\"overdrive\":true,"
+          "\"notes\":[{\"start_ms\":500,\"end_ms\":750,\"pitch\":60,\"text\":\"\\\"a\\\"\",\"join\":true,"
+          "\"spoken\":false,\"slide\":false},{\"start_ms\":750,\"end_ms\":900,\"pitch\":62,\"text\":\"\","
+          "\"join\":false,\"spoken\":true,\"slide\":true}]}]}]}");
+    CHECK(FormatNotesJson({}) == "{\"parts\":[]}");
+}

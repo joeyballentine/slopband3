@@ -310,3 +310,23 @@ TEST_CASE("The party queue's pages, and what guests can't ask for") {
     CHECK_FALSE(HostsOnly(MatchRoute("/party/api").endpoint));
     CHECK_FALSE(HostsOnly(MatchRoute("/album_art?shortname=a").endpoint));
 }
+
+TEST_CASE("the singer's page and what it asks have paths of their own") {
+    CHECK(MatchRoute("/sing").endpoint == Endpoint::kSing);
+    CHECK(MatchRoute("/sing/model.js").endpoint == Endpoint::kSingModel);
+    CHECK(MatchRoute("/sing/capture.js").endpoint == Endpoint::kSingCapture);
+    CHECK(MatchRoute("/sing/api").endpoint == Endpoint::kSingApi);
+    CHECK(MatchRoute("/sing/audio?token=a&at=0&delay=1.5").endpoint == Endpoint::kSingAudio);
+    const Route notes = MatchRoute("/sing/notes?shortname=a%20b");
+    CHECK(notes.endpoint == Endpoint::kSingNotes);
+    CHECK(notes.argument == "a b");
+    CHECK(MatchRoute("/sing/notes").endpoint == Endpoint::kNotFound);
+    CHECK(MatchRoute("/singer").endpoint == Endpoint::kNotFound);
+}
+
+TEST_CASE("a reply says whether the connection stays open") {
+    CHECK(Response(200, "text/plain", "a", false).find("Connection: close\r\n") != std::string::npos);
+    const std::string kept = Response(200, "text/plain", "a", false, 0, true);
+    CHECK(kept.find("Connection: keep-alive\r\n") != std::string::npos);
+    CHECK(kept.find("Content-Length: 1\r\n") != std::string::npos);
+}

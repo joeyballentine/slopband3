@@ -184,6 +184,7 @@ constexpr uint8_t kOverdrive = 116;
 
 struct Span {
     uint32_t start = 0, end = 0;
+    uint8_t note = 0;
 };
 
 // the notes `pick` takes, as start..end, by start
@@ -207,7 +208,7 @@ std::vector<Span> NoteSpans(const MidiTrack& track, Pick pick) {
         const auto it = open.find(e.note);
         if (it != open.end()) {
             // a note on again before its off ends the first there
-            spans.push_back({it->second, e.tick});
+            spans.push_back({it->second, e.tick, e.note});
             open.erase(it);
         }
         if (e.kind == MidiEvent::Kind::kNoteOn) open[e.note] = e.tick;
@@ -240,8 +241,7 @@ const MidiTrack* Find(const MidiFile& midi, std::string_view name) {
 
 int32_t Round(double ms) { return static_cast<int32_t>(std::lround(ms)); }
 
-Part ReadPart(std::string name, const MidiTrack& notes_track, const std::vector<Span>& phrases,
-              const std::vector<Span>& overdrive, const TempoMap& tempo) {
+std::multimap<uint32_t, std::string_view> Words(const MidiTrack& notes_track) {
     // lyric events, or text events where the track has none (older songs),
     // minus text events' [markers]
     const bool has_lyrics =
@@ -254,7 +254,41 @@ Part ReadPart(std::string name, const MidiTrack& notes_track, const std::vector<
                                             e.text.front() != '[';
         if (lyric) words.emplace(e.tick, e.text);
     }
+    return words;
+}
 
+bool Overlaps(const Span& phrase, const std::vector<Span>& overdrive) {
+    return std::ranges::any_of(overdrive, [&phrase](const Span& od) {
+        return od.start < phrase.end && phrase.start < od.end;
+    });
+}
+
+SungPart ReadNotes(std::string name, const MidiTrack& notes_track, const std::vector<Span>& phrases,
+                   const std::vector<Span>& overdrive, const TempoMap& tempo) {
+    const auto words = Words(notes_track);
+    const std::vector<Span> notes =
+        NoteSpans(notes_track, [](uint8_t n) { return n >= kPitchLow && n <= kPitchHigh; });
+    SungPart part{std::move(name), {}};
+    size_t i = 0;
+    for (const Span& phrase : phrases) {
+        while (i < notes.size() && notes[i].start < phrase.start) i++;
+        SungPhrase sung{Round(tempo.Ms(phrase.start)), Round(tempo.Ms(phrase.end)), {},
+                        Overlaps(phrase, overdrive)};
+        for (; i < notes.size() && notes[i].start < phrase.end; i++) {
+            const auto word = words.find(notes[i].start);
+            CleanText text = word == words.end() ? CleanText{} : Clean(word->second);
+            sung.notes.push_back({Round(tempo.Ms(notes[i].start)), Round(tempo.Ms(notes[i].end)),
+                                  notes[i].note, std::move(text.text), text.join, text.spoken,
+                                  text.slide && !sung.notes.empty()});
+        }
+        if (!sung.notes.empty()) part.phrases.push_back(std::move(sung));
+    }
+    return part;
+}
+
+Part ReadPart(std::string name, const MidiTrack& notes_track, const std::vector<Span>& phrases,
+              const std::vector<Span>& overdrive, const TempoMap& tempo) {
+    const auto words = Words(notes_track);
     struct Sung {
         Span span;
         CleanText text;
@@ -288,9 +322,7 @@ Part ReadPart(std::string name, const MidiTrack& notes_track, const std::vector<
         if (line.syllables.empty()) continue;
         line.start_ms = Round(tempo.Ms(phrase.start));
         line.end_ms = Round(tempo.Ms(phrase.end));
-        line.overdrive = std::ranges::any_of(overdrive, [&phrase](const Span& od) {
-            return od.start < phrase.end && phrase.start < od.end;
-        });
+        line.overdrive = Overlaps(phrase, overdrive);
         line.syllables.back().join = false;
         part.lines.push_back(std::move(line));
     }
@@ -335,20 +367,23 @@ CleanText Clean(std::string_view raw) {
     return out;
 }
 
-std::vector<Part> FromMidi(const MidiFile& midi) {
-    const TempoMap tempo(midi);
-    std::vector<Part> parts;
+namespace {
+
+// a vocal part's notes, with the phrases and overdrive that apply to it
+struct VocalTrack {
+    const char* part;
+    const MidiTrack* notes;
+    std::vector<Span> phrases;
+    std::vector<Span> overdrive;
+};
+
+std::vector<VocalTrack> VocalTracks(const MidiFile& midi) {
     auto overdrive_of = [](const MidiTrack* track) {
         return track ? NoteSpans(*track, [](uint8_t n) { return n == kOverdrive; }) : std::vector<Span>{};
     };
-    auto add = [&](const char* name, const MidiTrack* notes, const std::vector<Span>& phrases,
-                   const std::vector<Span>& overdrive) {
-        if (!notes) return;
-        Part part = ReadPart(name, *notes, phrases, overdrive, tempo);
-        if (!part.lines.empty()) parts.push_back(std::move(part));
-    };
+    std::vector<VocalTrack> tracks;
     if (const MidiTrack* lead = Find(midi, "PART VOCALS")) {
-        add("lead", lead, Phrases(*lead), overdrive_of(lead));
+        tracks.push_back({"lead", lead, Phrases(*lead), overdrive_of(lead)});
     }
     const MidiTrack* harm1 = Find(midi, "HARM1");
     const MidiTrack* harm2 = Find(midi, "HARM2");
@@ -356,9 +391,32 @@ std::vector<Part> FromMidi(const MidiFile& midi) {
     std::vector<Span> harm2_phrases = harm2 ? Phrases(*harm2) : std::vector<Span>{};
     if (harm2_phrases.empty()) harm2_phrases = harm1_phrases;
     const std::vector<Span> harm_overdrive = overdrive_of(harm1);
-    add("harm1", harm1, harm1_phrases, harm_overdrive);
-    add("harm2", harm2, harm2_phrases, harm_overdrive);
-    add("harm3", Find(midi, "HARM3"), harm2_phrases, harm_overdrive);
+    tracks.push_back({"harm1", harm1, harm1_phrases, harm_overdrive});
+    tracks.push_back({"harm2", harm2, harm2_phrases, harm_overdrive});
+    tracks.push_back({"harm3", Find(midi, "HARM3"), harm2_phrases, harm_overdrive});
+    std::erase_if(tracks, [](const VocalTrack& t) { return !t.notes; });
+    return tracks;
+}
+
+}
+
+std::vector<Part> FromMidi(const MidiFile& midi) {
+    const TempoMap tempo(midi);
+    std::vector<Part> parts;
+    for (const VocalTrack& t : VocalTracks(midi)) {
+        Part part = ReadPart(t.part, *t.notes, t.phrases, t.overdrive, tempo);
+        if (!part.lines.empty()) parts.push_back(std::move(part));
+    }
+    return parts;
+}
+
+std::vector<SungPart> NotesFromMidi(const MidiFile& midi) {
+    const TempoMap tempo(midi);
+    std::vector<SungPart> parts;
+    for (const VocalTrack& t : VocalTracks(midi)) {
+        SungPart part = ReadNotes(t.part, *t.notes, t.phrases, t.overdrive, tempo);
+        if (!part.phrases.empty()) parts.push_back(std::move(part));
+    }
     return parts;
 }
 
@@ -387,6 +445,38 @@ std::string FormatJson(std::string_view shortname, const std::vector<Part>& part
         out += "]}";
     }
     out += "]}";
+    return out;
+}
+
+std::string FormatNotesJson(const std::vector<SungPart>& parts) {
+    auto flag = [](bool b) { return b ? "true" : "false"; };
+    auto list = [](std::string& out, const auto& items, auto&& write) {
+        out += '[';
+        for (size_t i = 0; i < items.size(); i++) {
+            if (i) out += ',';
+            write(items[i]);
+        }
+        out += ']';
+    };
+    std::string out = "{\"parts\":";
+    list(out, parts, [&](const SungPart& part) {
+        out += "{\"part\":" + http::JsonString(part.part) + ",\"phrases\":";
+        list(out, part.phrases, [&](const SungPhrase& phrase) {
+            out += "{\"start_ms\":" + std::to_string(phrase.start_ms) +
+                   ",\"end_ms\":" + std::to_string(phrase.end_ms) +
+                   ",\"overdrive\":" + flag(phrase.overdrive) + ",\"notes\":";
+            list(out, phrase.notes, [&](const SungNote& note) {
+                out += "{\"start_ms\":" + std::to_string(note.start_ms) +
+                       ",\"end_ms\":" + std::to_string(note.end_ms) +
+                       ",\"pitch\":" + std::to_string(note.pitch) +
+                       ",\"text\":" + http::JsonString(note.text) + ",\"join\":" + flag(note.join) +
+                       ",\"spoken\":" + flag(note.spoken) + ",\"slide\":" + flag(note.slide) + "}";
+            });
+            out += '}';
+        });
+        out += '}';
+    });
+    out += '}';
     return out;
 }
 
