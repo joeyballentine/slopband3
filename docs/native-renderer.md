@@ -69,7 +69,7 @@ In Settings > Display and Settings > Graphics:
   plasma in each note's own colour, which also lights the track round the note. It covers
   guitar, bass, keys and drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems.
   Long notes' tails are plasma too, and two strands winding round each other while held, which the
-  whammy bar spreads. One let go early goes dim. Hits light the track, and
+  whammy bar spreads and speeds up. One let go early goes dim. Hits light the track, and
   lights pass over the notes' metal.
 - **Highway bloom** (`native_track_bloom`, off): the light of notes, tails and hits
   glows past their edges. The game's own bloom covers only the venue.

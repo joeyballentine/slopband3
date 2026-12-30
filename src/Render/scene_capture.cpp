@@ -120,6 +120,9 @@ constexpr uint32_t kMat_PerPixelLit = 0x11d;
 // environment's (projected light, shadow buffer)
 constexpr uint32_t kMat_Map[kNumShadeMaps] = {0xd4 + 8,  0xec + 8, 0xe0 + 8, 0xf8 + 8,
                                               0,         0,        0x164 + 8, 0x148 + 8};
+// Tail, a long note's
+constexpr uint32_t kTail_State = 24;
+constexpr uint32_t kTail_Length = 1260;
 // RndMultiMesh (rndobj/MultiMesh.h)
 constexpr uint32_t kMultiMesh_Mesh = 0x24 + 8;    // ObjPtr<RndMesh>
 constexpr uint32_t kMultiMesh_Instances = 0x30;  // std::list<Instance>
@@ -533,12 +536,15 @@ struct State {
     std::map<std::pair<const Geometry*, const Geometry*>, std::weak_ptr<const Geometry>>
         hit_lights;
     // tails being played or let go early: the game frame each mesh was last one
-    // in, and how far the whammy bar is down, 0 to 1, following it a little behind
+    // in, how far the whammy bar is down, 0 to 1, following it a little behind,
+    // the seconds that has put the strands ahead by, and the Tail
     struct HitTail {
         uint64_t frame = 0;
         bool dropped = false;
         uint64_t at_ns = 0;
         float whammy = 0.0f;
+        float ahead = 0.0f;
+        uint32_t tail = 0;
     };
     std::unordered_map<uint32_t, HitTail> hit_tails;
     std::shared_ptr<FrameCapture> building = std::make_shared<FrameCapture>();
@@ -1890,10 +1896,12 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
         if (current && hit->second.dropped) {
             item.gem = GemKind::kTailDropped;
         } else if (current) {
-            item.gem = GemKind::kTailHeld;
             const Mat4 local = ReadXfm(g, mesh + kMesh_LocalXfm);
-            item.light[0] = local.m[0][0] < 0.0f ? 1.0f : 0.0f;
+            item.gem = local.m[0][0] < 0.0f ? GemKind::kTailHeldInner : GemKind::kTailHeld;
+            const float length = g.F32(hit->second.tail + kTail_Length);
+            item.light[0] = item.world.m[3][1] + length * item.world.m[1][1];
             item.light[1] = hit->second.whammy;
+            item.light[2] = hit->second.ahead;
             // the game sets its two copies apart, one mirrored; GemStrand's
             // cross evenly only from the same middle
             if (REXCVAR_GET(native_animated_gems)) {
@@ -3347,16 +3355,19 @@ extern "C" REX_FUNC(Tail__Poll) {
     const uint32_t tail = ctx.r3.u32;
     const float bar = std::clamp(-float(ctx.f2.f64), 0.0f, 1.0f);
     __imp__Tail__Poll(ctx, base);
-    const uint32_t state = REX_LOAD_U32(tail + 24);
+    const uint32_t state = REX_LOAD_U32(tail + kTail_State);
     if (!Recording() || (state != 2 && state != 3)) return;
     std::lock_guard lock(g_state_mutex);
     State& s = S();
     const uint64_t now = band3::fast_clock::NowNs();
     for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)}) {
         State::HitTail& hit = s.hit_tails[mesh];
-        if (hit.frame + 1 < s.game_frame) hit = {.at_ns = now};
-        constexpr float kFollowNs = 60e6f;
-        hit.whammy += (bar - hit.whammy) * (1.0f - std::exp(-float(now - hit.at_ns) / kFollowNs));
+        if (hit.frame + 1 < s.game_frame) hit = {.at_ns = now, .tail = tail};
+        const float seconds = float(now - hit.at_ns) * 1e-9f;
+        constexpr float kFollow = 0.06f;
+        hit.whammy += (bar - hit.whammy) * (1.0f - std::exp(-seconds / kFollow));
+        // the bar all the way down has the strands run 1.6 times as fast
+        hit.ahead += seconds * 0.6f * hit.whammy;
         hit.at_ns = now;
         hit.frame = s.game_frame;
         hit.dropped = state == 3;

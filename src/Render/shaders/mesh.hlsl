@@ -523,10 +523,9 @@ float4 PSMain(PixelIn i) : SV_Target0 {
     if (gem_kind == kGemGlow) {
         c.rgb = light_only ? 0.0 : GemGlow(colour, i.uv);
     } else if (gem_kind == kGemTail || gem_kind == kGemTailHeld ||
-               gem_kind == kGemTailDropped) {
+               gem_kind == kGemTailHeldInner || gem_kind == kGemTailDropped) {
         c.rgb = GemTail(gem_kind, colour, i.uv, i.wpos.y,
-                        float2(fwidth(i.uv.y), fwidth(i.wpos.y)), gem_light.x != 0.0,
-                        gem_light.y, gem_seconds);
+                        float2(fwidth(i.uv.y), fwidth(i.wpos.y)), gem_light, gem_seconds);
     } else if (gem_kind == kGemHitLight) {
         c = float4(GemHitLight(colour, i.wpos.xy, gem_light), 1.0);
     } else {

@@ -17,6 +17,7 @@ static const uint kGemTail = 7;
 static const uint kGemTailHeld = 8;
 static const uint kGemHitLight = 9;
 static const uint kGemTailDropped = 10;
+static const uint kGemTailHeldInner = 11;
 
 // where a cell keeps things, in 0..1 of the cell
 static const float2 kGemGlassMin = float2(0.18, -0.02);
@@ -259,37 +260,41 @@ static const float kTailCell = 14.0 / 128.0;
 // A tail being played: one of two strands that wind round each other. The game
 // draws a held tail twice, the second mirrored, so the same wave in each crosses
 // itself. `inner`: the second, which is dimmer and swings less far. `whammy`: 0
-// to 1, which spreads them
-float3 GemStrand(GemPalette palette, float across, float along, float whammy,
-                 float2 pixel, bool inner, float t) {
+// to 1, which spreads them. `ahead`: the seconds the whammy has moved the bends
+// on by. `taper`: 0 at the tail's end to 1, which draws the strands together
+float3 GemStrand(GemPalette palette, float across, float along, float whammy, float ahead,
+                 float taper, float2 pixel, bool inner, float t) {
     // the bends run to the player, and their unevenness with them. Both strands
     // share where they cross, but not how far each swings
-    const float bend = along * 0.20 + t * 3.2;
+    const float bend = along * 0.20 + (t + ahead) * 5.1;
     const float turn = bend + 0.45 * GemNoise(float3(bend * 0.45, 21.0, t * 0.3));
     const float vary = 1.0 + 0.28 * GemNoise(float3(bend * 0.60, inner ? 7.0 : 0.0, t * 0.4));
-    const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.62, whammy) * vary;
+    const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.62, whammy) * vary *
+                        lerp(0.25, 1.0, taper);
     const float from = abs(across - swing * sin(turn));
-    const float width = 0.055;
+    const float width = 0.055 * lerp(0.35, 1.0, taper);
     const float soft = max(pixel.x, 0.04);
     const float core = 1.0 - smoothstep(width - soft, width + soft, from);
     // energy running along it to the player
-    const float run = 0.90 + 0.35 * GemNoise(float3(along * 0.55 + t * 9.0, 3.0, t * 1.3));
+    const float run = 0.90 + 0.35 * GemNoise(float3(along * 0.55 + (t + ahead) * 14.0, 3.0, t * 1.3));
     const float glow = 1.00 * exp(-from * 9.0) + 0.50 * exp(-from * 3.2);
     const float edge = smoothstep(0.0, 0.6, 1.0 - abs(across));
-    return (palette.hot * 0.95 * core * run + palette.body * glow) * edge * (inner ? 0.62 : 1.0);
+    return (palette.hot * 0.95 * core * run + palette.body * glow) * edge * taper *
+           (inner ? 0.62 : 1.0);
 }
 
 // `along`: the track's distance here, which the plasma keeps to. Added to the
-// track, so black is clear.
-float3 GemTail(uint kind, float3 colour, float2 uv, float along, float2 pixel, bool inner,
-               float whammy, float t) {
+// track, so black is clear. `light`: DrawItem's
+float3 GemTail(uint kind, float3 colour, float2 uv, float along, float2 pixel, float3 light,
+               float t) {
     const GemPalette palette = GemPaletteOf(colour);
     const float across = (0.5 - uv.y) / 0.45;
     pixel.x /= 0.45;
     const float at = frac(uv.x / kTailCell);
-    if (kind == kGemTailHeld)
-        return GemStrand(palette, across, along, whammy, pixel, inner, t) *
-               (1.0 - smoothstep(0.75, 0.95, at));
+    if (kind == kGemTailHeld || kind == kGemTailHeldInner)
+        return GemStrand(palette, across, along, light.y, light.z,
+                         smoothstep(0.0, 10.0, light.x - along), pixel,
+                         kind == kGemTailHeldInner, t);
     const float end = 1.0 - smoothstep(0.2, 0.95, at);
     const float2 p = float2(across * 1.5, along * 0.20 + t * 0.3);
     const float blur = length(float2(pixel.x * 1.5, pixel.y * 0.20));

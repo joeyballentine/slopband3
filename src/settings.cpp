@@ -401,8 +401,8 @@ REXCVAR_DEFINE_BOOL(native_animated_gems, false, "Band3/Graphics/Native",
     "Fill the glass of the notes with moving plasma in each note's colour, which also lights the "
     "track around it: guitar, bass, keys and drum gems, hammer-ons, kick bars, Pro Drums "
     "cymbals, Pro Keys gems and the tails of long notes. Use the whammy bar to spread a held "
-    "tail's two strands. A tail let go early goes dim. Hits light the track too. This isn't how "
-    "the original game looks. Applies from the next frame");
+    "tail's two strands and speed them up. A tail let go early goes dim. Hits light the track "
+    "too. This isn't how the original game looks. Applies from the next frame");
 
 REXCVAR_DEFINE_BOOL(native_track_bloom, false, "Band3/Graphics/Native",
     "Let the light of notes, tails and hits glow past their edges on the highway. The game's own "
