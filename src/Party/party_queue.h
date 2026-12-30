@@ -65,6 +65,8 @@ struct Guest {
     bool blocked = false;
     // what they last chose for each instrument (the harmonies share the lead's)
     std::array<int8_t, kParts> difficulty{-1, -1, -1, -1, -1, -1, -1};
+    // the character they chose (prefab_duke); empty for another each song
+    std::string character;
     std::vector<std::string> notes;  // what changed for them, until their phone has shown it
 };
 
@@ -120,6 +122,7 @@ public:
     std::string SignUp(int entry, Part part, int guest, bool host);
     // what they play this instrument on, from their next sign-up for it
     void SetDifficulty(int guest, Part part, int difficulty);
+    void SetCharacter(int guest, std::string character);
     // takes whoever's on it off; as a guest, only yourself
     std::string Leave(int entry, Part part, int guest, bool host);
     // whether someone else signed up there may take it from them (Rules::fair)

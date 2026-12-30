@@ -80,6 +80,10 @@ def handler(sim, url):
                 self.reply(200, KINDS[file.suffix] + "; charset=utf-8", file.read_text(encoding="utf-8"))
             elif path == "/party/songs":
                 self.reply(200, "application/json", sim.ask({"songs": True}))
+            elif path == "/party/characters":
+                self.reply(200, "application/json", sim.ask({"characters": True}))
+            elif path == "/party/portrait":
+                self.reply(200, "image/svg+xml", art(query.removeprefix("name=")))
             elif path == "/party/qr.svg":
                 self.reply(200, "image/svg+xml", json.loads(sim.ask({"qr": url}))["svg"])
             elif path == "/album_art":

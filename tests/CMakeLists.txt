@@ -476,6 +476,7 @@ target_include_directories(band3_milo_font PRIVATE ${BAND3_ROOT})
 # tools/party_sim: the party queue with a pretend game, for tools/party_preview.py
 add_executable(band3_party_sim
     ${BAND3_ROOT}/tools/party_sim/party_sim.cpp
+    ${BAND3_ROOT}/src/Content/character_list.cpp
     ${BAND3_ROOT}/src/Party/party_queue.cpp
     ${BAND3_ROOT}/src/Party/menu_lock.cpp
     ${BAND3_ROOT}/src/Party/autopilot.cpp

@@ -108,4 +108,26 @@ void NotePadGuests(const Entry& entry, const std::array<BandMember, Remote::kPla
     }
 }
 
+std::array<std::string, 4> PlaceCharacters(std::array<std::string, 5> characters, const std::array<SlotPart, 4>& slots) {
+    std::vector<Part> left{Part::kGuitar, Part::kBass, Part::kVocals, Part::kDrums};
+    std::array<std::string, 4> placed;
+    bool keys = false;
+    for (size_t i = 0; i < slots.size(); i++) {
+        if (!slots[i].part) continue;
+        const Part part = *slots[i].part;
+        // with two on an instrument, the first is the guest's
+        placed[i] = std::exchange(characters[static_cast<size_t>(part)], {});
+        std::erase(left, part);
+        keys = keys || part == Part::kKeys;
+    }
+    // keys are played in place of the bass, or of the guitar beside a bass player
+    if (keys && !std::erase(left, Part::kBass)) std::erase(left, Part::kGuitar);
+    for (size_t i = 0; i < slots.size() && !left.empty(); i++) {
+        if (slots[i].taken) continue;
+        placed[i] = std::exchange(characters[static_cast<size_t>(left.front())], {});
+        left.erase(left.begin());
+    }
+    return placed;
+}
+
 }  // namespace band3::party_queue

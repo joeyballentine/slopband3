@@ -34,6 +34,7 @@
   <div id="party" hidden>
     <div id="notes"></div>
     <section id="tab-queue">
+      <button id="character" class="who" type="button" hidden></button>
       <div id="mine"></div>
       <div id="now"></div>
       <h2 id="queue-title">Up next</h2>
@@ -90,6 +91,61 @@ $("name").onclick = () => sheet((d, close) => {
     }
   };
   d.append(form);
+});
+
+// ---- who you are on stage
+
+let characters = [];  // [name, title]
+async function loadCharacters() {
+  // there are none until the game has started
+  if (characters.length) return;
+  try { characters = await (await fetch("/party/characters")).json(); } catch (e) {}
+}
+function portrait(name) {
+  const box = el("div", "face"), img = el("img");
+  img.alt = "";
+  img.loading = "lazy";
+  img.onerror = () => img.remove();
+  img.src = "/party/portrait?name=" + encodeURIComponent(name);
+  box.append(img);
+  return box;
+}
+const anyone = () => el("div", "face any", "?");
+
+let characterDrawn = "";
+function drawCharacter() {
+  const found = characters.find(([name]) => name === state.me.character);
+  $("character").hidden = !characters.length;
+  const drawn = characters.length && (found ? found[0] : "random");
+  if (drawn === characterDrawn) return;
+  characterDrawn = drawn;
+  const text = el("div", "info");
+  text.append(el("div", "title", found ? found[1] : "Random"), el("div", "sub", "Your character"));
+  $("character").replaceChildren(found ? portrait(found[0]) : anyone(), text, el("span", "end", "Change"));
+}
+$("character").onclick = () => sheet((d, close) => {
+  const head = el("div", "head"), box = el("input"), grid = el("div", "faces"), none = el("p", "muted", "No characters match.");
+  d.classList.add("tall");
+  box.type = "search";
+  box.placeholder = "Search";
+  box.setAttribute("aria-label", "Search characters");
+  const cell = (name, title, face) => {
+    const b = button("", "", async () => { if (await act("character", {character: name})) close(); });
+    b.append(face, el("span", "", title));
+    b.setAttribute("aria-pressed", name === state.me.character);
+    return b;
+  };
+  const cells = [["", "Random", anyone()], ...characters.map(([name, title]) => [name, title, portrait(name)])]
+      .map(([name, title, face]) => ({title: plain(title), cell: cell(name, title, face)}));
+  grid.append(...cells.map((c) => c.cell));
+  none.hidden = true;
+  box.oninput = () => {
+    const wanted = plain(box.value);
+    for (const c of cells) c.cell.hidden = !c.title.includes(wanted);
+    none.hidden = cells.some((c) => !c.cell.hidden);
+  };
+  head.append(el("h2", "", "Choose your character"), button("Close", "plain", close), box);
+  d.append(head, grid, none);
 });
 
 // ---- the queue
@@ -341,6 +397,7 @@ onState = () => {
       $("notes").append(n);
     }
   }
+  loadCharacters().then(drawCharacter);
   drawNow();
   drawQueue();
   drawUp();

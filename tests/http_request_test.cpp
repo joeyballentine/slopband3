@@ -299,6 +299,11 @@ TEST_CASE("The party queue's pages, and what guests can't ask for") {
     CHECK(MatchRoute("/party/api").endpoint == Endpoint::kPartyApi);
     CHECK(MatchRoute("/party/songs?v=2").endpoint == Endpoint::kPartySongs);
     CHECK(MatchRoute("/party/qr.svg").endpoint == Endpoint::kPartyQr);
+    CHECK(MatchRoute("/party/characters").endpoint == Endpoint::kPartyCharacters);
+    CHECK(MatchRoute("/party/portrait?name=prefab_duke").endpoint == Endpoint::kPartyPortrait);
+    CHECK(AllowedCharacterName("prefab_fn_Fry-2"));
+    CHECK_FALSE(AllowedCharacterName("prefab_../../secret"));
+    CHECK_FALSE(AllowedCharacterName(""));
     CHECK(MatchRoute("/party/shared.js").endpoint == Endpoint::kPartyScript);
     CHECK(MatchRoute("/party/style.css").endpoint == Endpoint::kPartyStyle);
     CHECK(MatchRoute("/party/other").endpoint == Endpoint::kNotFound);

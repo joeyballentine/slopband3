@@ -27,6 +27,8 @@ bool On();
 std::string Api(std::string_view body, const std::string& client);
 // GET /party/songs'
 std::shared_ptr<const std::string> SongsJson();
+// GET /party/characters'
+std::shared_ptr<const std::string> CharactersJson();
 // GET /party/qr.svg's: the guests' page's address as a QR code; empty when no
 // phone can reach it
 std::string QrSvg();

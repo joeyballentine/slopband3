@@ -218,6 +218,28 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
 .group::before { content: ""; flex: none; border: solid transparent; border-width: 5px 0 5px 8px; border-left-color: currentColor; }
 .group[aria-expanded=true]::before { transform: rotate(90deg); }
 .group .end { margin-left: auto; flex: none; color: var(--soft); font-size: 14px; text-transform: none; font-variant-numeric: tabular-nums; }
+/* who you are on stage, and the characters to choose from */
+.who {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; margin-bottom: 8px; padding: 8px 12px;
+  text-align: left; text-transform: none; color: var(--text); background: var(--row); border: 0; border-top: 1px solid var(--hair);
+}
+.who .end { color: var(--yellow); font-size: 14px; text-transform: uppercase; }
+.who .face { width: 52px; }
+/* the portraits are 1 by 2, the head a third of the way down */
+.face { aspect-ratio: 1; overflow: hidden; background: #1b2348; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+.face.any { display: grid; place-items: center; font: var(--caps); font-size: 30px; color: var(--yellow); }
+dialog.tall { height: 88vh; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; position: sticky; top: -4px; z-index: 1; margin-top: -4px; padding: 4px 0 10px; background: var(--box); }
+.head h2 { margin: 0; }
+.head input { grid-column: 1 / -1; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.faces button {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid transparent; border-radius: 3px;
+  background: rgba(255, 255, 255, .07); color: var(--text); font: inherit; font-size: 13px; line-height: 1.2; text-transform: none;
+}
+.faces .face { width: 100%; }
+.faces button[aria-pressed=true] { background: var(--bar); color: var(--on-yellow); border-color: rgba(255, 255, 255, .75); }
 /* a random song, large */
 .random { text-align: center; }
 .random .art { width: min(240px, 60vw, 26vh); height: min(240px, 60vw, 26vh); margin: 6px auto 18px; }

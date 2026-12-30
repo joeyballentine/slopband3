@@ -494,6 +494,29 @@ std::optional<Asset> GameAsset(const Route& route) {
     return route.endpoint == Endpoint::kGameFont ? json : png;
 }
 
+// /party/portrait's, enough for a Deluxe full of custom characters
+AssetCache g_portraits{256};
+
+// nullopt while the game is busy
+std::optional<Asset> Portrait(const std::string& name) {
+    if (!AllowedCharacterName(name)) return Asset{};
+    if (auto asset = g_portraits.Get(name)) return asset;
+    std::optional<std::string> file;
+    if (!RunOnGameThread([&](PPCContext& ctx, uint8_t* base) {
+            file = game::GameFile(ctx, base, "char/prefab/images/gen/" + name + "_keep.bmp_xbox", kMaxAssetFile);
+            // a custom character's
+            if (!file) {
+                file = game::GameFile(ctx, base, "char/main/custom/characters/gen/" + name + ".bmp_xbox", kMaxAssetFile);
+            }
+        })) {
+        return std::nullopt;
+    }
+    Asset asset;
+    if (const auto image = file ? DecodeXboxBitmap(*file) : std::nullopt) asset = {200, "image/png", EncodePng(*image)};
+    g_portraits.Put(name, asset);
+    return asset;
+}
+
 // /game_asset/milo_texture's milos run to megabytes (track_shared is 3.8 MB,
 // 11 MB decompressed), and a page asks for several textures of each at once:
 // the four /karaoke reads (about 20 MB decompressed) are kept, and each is
@@ -640,6 +663,13 @@ std::string Party(const Request& request, Endpoint endpoint, const std::string& 
             return Response(200, "text/css; charset=utf-8", kPartyStyle, cors);
         case Endpoint::kPartySongs:
             return Response(200, "application/json", *party_queue::SongsJson(), cors);
+        case Endpoint::kPartyCharacters:
+            return Response(200, "application/json", *party_queue::CharactersJson(), cors);
+        case Endpoint::kPartyPortrait: {
+            const auto asset = Portrait(QueryParam(request.target, "name").value_or(""));
+            if (!asset) return Busy(cors);
+            return Response(asset->status, asset->type, asset->body, cors, asset->status == 200 ? kAssetMaxAge : 0);
+        }
         case Endpoint::kPartyQr: {
             const std::string svg = party_queue::QrSvg();
             if (svg.empty()) return Response(404, kText, "Phones can't connect to this PC", cors);
@@ -736,6 +766,8 @@ std::string Handle(const Request& request, const std::string& client) {
         case Endpoint::kPartyScript:
         case Endpoint::kPartyStyle:
         case Endpoint::kPartySongs:
+        case Endpoint::kPartyCharacters:
+        case Endpoint::kPartyPortrait:
         case Endpoint::kPartyQr:
             return Party(request, route.endpoint, client, cors);
         case Endpoint::kIndex:

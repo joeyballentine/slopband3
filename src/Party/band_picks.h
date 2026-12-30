@@ -31,4 +31,16 @@ std::optional<int> VocalsSignUp(const Entry& entry);
 // `guests` as the band has it on this song
 void NotePadGuests(const Entry& entry, const std::array<BandMember, Remote::kPlayers>& band, PadGuests& guests);
 
+// a slot of the band: whether someone has it, and what they play
+struct SlotPart {
+    bool taken = false;
+    std::optional<Part> part;
+};
+
+// The characters, by Part, in the slots the game has play each. The slots nobody
+// has get the instruments left, in the order BandWardrobe::LoadMainCharacters
+// gives them: guitar, bass, vocals, drums. A phone's singer has no slot, so
+// that's how theirs is found.
+std::array<std::string, 4> PlaceCharacters(std::array<std::string, 5> characters, const std::array<SlotPart, 4>& slots);
+
 }  // namespace band3::party_queue

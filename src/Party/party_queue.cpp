@@ -342,6 +342,13 @@ void Queue::SetDifficulty(int guest, Part part, int difficulty) {
     Touch();
 }
 
+void Queue::SetCharacter(int guest, std::string character) {
+    Guest* g = Find(guest);
+    if (!g) return;
+    g->character = std::move(character);
+    Touch();
+}
+
 std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     Entry* e = Mutable(entry);
     const Guest* g = Find(guest);
@@ -553,7 +560,8 @@ std::string Queue::ToJson() const {
         out += "{\"id\":" + std::to_string(g.id) + ",\"name\":" + http::JsonString(g.name) +
                ",\"token\":" + http::JsonString(g.token) + ",\"client\":" + http::JsonString(g.client) +
                ",\"last_turn\":" + std::to_string(g.last_turn) + ",\"played\":" + std::to_string(g.played) +
-               ",\"blocked\":" + Bool(g.blocked) + ",\"difficulty\":[";
+               ",\"blocked\":" + Bool(g.blocked) + ",\"character\":" + http::JsonString(g.character) +
+               ",\"difficulty\":[";
         for (size_t p = 0; p < kParts; p++) out += (p ? "," : "") + std::to_string(g.difficulty[p]);
         out += "]}";
     }
@@ -592,6 +600,7 @@ bool Queue::FromJson(std::string_view text) {
         guest.last_turn = Int64(g["last_turn"]);
         guest.played = Int(g["played"]);
         guest.blocked = g["blocked"].Bool();
+        guest.character = g["character"].Text();
         ReadDifficulties(g["difficulty"], [&](size_t i, int8_t d) { guest.difficulty[i] = d; });
         if (guest.id <= 0 || guest.name.empty() || q.Find(guest.id)) continue;
         top_guest = std::max(top_guest, guest.id);

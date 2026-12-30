@@ -4,6 +4,7 @@
 // One line of JSON in, one out:
 //   {"client":"192.168.1.5","body":"{...}"}  a POST /party/api, answered with its reply
 //   {"songs":true}                           /party/songs' reply
+//   {"characters":true}                      /party/characters' reply
 //   {"qr":"http://..."}                      {"svg":"..."}
 //   {"tick":true}                            lets time pass; answers {}
 // The arguments: how long a song and its results are, in seconds (60 and 10).
@@ -157,6 +158,19 @@ std::vector<CatalogSong> Songs() {
     return out;
 }
 
+std::vector<content::ListedCharacter> Characters() {
+    std::vector<content::ListedCharacter> out;
+    for (const char* first : {"Ada", "Bruno", "Cleo", "Dmitri", "Esperanza", "Felix", "Greta", "Hugo", "Ingrid", "Jonah"}) {
+        for (const char* last : {"Ash", "Boulder", "Carmichael-Worthington"}) {
+            content::ListedCharacter c;
+            c.title = std::string(first) + " " + last;
+            c.name = "prefab_" + std::string(first) + last;
+            out.push_back(std::move(c));
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -166,6 +180,7 @@ int main(int argc, char** argv) {
     Party party(game);
     party.SetPin("1234");
     party.SetCatalog(Songs());
+    party.SetCharacters(Characters());
     std::string url;
     Clock::time_point last = Clock::now();
     std::string line;
@@ -182,6 +197,8 @@ int main(int argc, char** argv) {
             out = "{\"svg\":" + http::JsonString(code ? song_pick_qr::Svg(*code) : "") + "}";
         } else if (in && (*in)["songs"].Bool()) {
             out = *party.CatalogJson();
+        } else if (in && (*in)["characters"].Bool()) {
+            out = *party.CharactersJson();
         } else if (in && (*in)["body"].IsString()) {
             out = party.Call((*in)["body"].Text(), (*in)["client"].Text(), std::time(nullptr), now);
         }

@@ -57,6 +57,8 @@ enum class Endpoint {
     kPartyScript,  // /party/shared.js  what the pages share
     kPartyStyle,   // /party/style.css
     kPartySongs,   // /party/songs      the songs to ask for
+    kPartyCharacters,  // /party/characters  the characters guests can be
+    kPartyPortrait,    // /party/portrait?name=  one's picture as a PNG
     kPartyQr,      // /party/qr.svg     the guests' page's address as a QR code
     // RhythmVerse (band3's; src/Net/rhythmverse.h)
     kRvSearch,     // /rv/search?text=&page=  a page of RhythmVerse's songs
@@ -113,6 +115,8 @@ bool AllowedTexturePath(std::string_view path);
 bool AllowedFontName(std::string_view name);
 // /game_asset/milo_texture's milos: a .milo_xbox under ui/, nothing that
 // climbs out (..), no backslashes, at most 255 characters
+// a character's name, safe in a path: letters, digits, _ and -
+bool AllowedCharacterName(std::string_view name);
 bool AllowedMiloPath(std::string_view path);
 // its textures, by their file's name: lowercase letters, digits, _ . ( ) and
 // -, ending .png or .bmp, at most 64 characters

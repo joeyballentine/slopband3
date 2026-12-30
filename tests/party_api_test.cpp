@@ -654,3 +654,51 @@ TEST_CASE("The next players are told as a song ends") {
     r.Play("two");
     CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
 }
+
+TEST_CASE("Guests choose who they are on stage") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    const auto choose = [&](const std::string& me, const std::string& name) {
+        return r.Guest(me, "character", ",\"character\":\"" + name + "\"");
+    };
+    CHECK_FALSE(choose(ann, "duke")["ok"].Bool());  // the game hasn't said who there is yet
+    r.party.SetCharacters({{"duke", "The Duke", ""}, {"dora", "Dora", ""}, {"moose", "Moosejaw", ""}, {"fry", "Fry", ""}});
+    const auto list = json::Parse(*r.party.CharactersJson());
+    REQUIRE(list);
+    REQUIRE(list->Items().size() == 4);
+    CHECK(list->Items()[0].Items()[0].Text() == "duke");
+    CHECK(list->Items()[0].Items()[1].Text() == "The Duke");
+
+    CHECK(choose(ann, "duke")["state"]["me"]["character"].Text() == "duke");
+    CHECK_FALSE(choose(ann, "nobody")["ok"].Bool());
+    CHECK(choose(bo, "duke")["ok"].Bool());
+
+    CHECK(r.party.Characters() == BandCharacters{});  // no song
+    const auto song = [&](const std::string& name) {
+        auto v = r.Guest(ann, "add", ",\"song\":\"" + name + "\",\"parts\":[\"guitar\"]");
+        const auto& queue = v["state"]["queue"].Items();
+        const std::string id = ",\"entry\":" + std::to_string(static_cast<int>(queue[queue.size() - 1]["id"].Number(0)));
+        CHECK(r.Guest(bo, "signup", id + ",\"part\":\"drums\"")["ok"].Bool());
+        CHECK(r.Guest(cy, "signup", id + ",\"part\":\"harm2\"")["ok"].Bool());
+        r.Play(name);
+        return r.party.Characters();
+    };
+    const BandCharacters first = song("one");
+    CHECK(first[0] == "duke");
+    CHECK(first[1].empty());  // nobody's
+    // Bo's is taken and Cy didn't choose: two others, and not each other's
+    CHECK_FALSE(first[2].empty());
+    CHECK(first[2] != "duke");
+    CHECK_FALSE(first[4].empty());
+    CHECK(first[4] != "duke");
+    CHECK(first[4] != first[2]);
+    CHECK(r.party.Characters() == first);  // for the whole song
+
+    // back to another each song
+    CHECK(choose(bo, "")["state"]["me"]["character"].Text().empty());
+    // gone from the game since: as if Ann hadn't chosen
+    r.Go("song_select_screen");
+    r.party.SetCharacters({{"dora", "Dora", ""}, {"moose", "Moosejaw", ""}, {"fry", "Fry", ""}});
+    CHECK(song("two")[0] != "duke");
+    CHECK_FALSE(r.party.Characters()[0].empty());
+}

@@ -326,6 +326,15 @@ std::optional<std::vector<CatalogSong>> ReadSongs(std::vector<int32_t>& ids) {
     return songs;
 }
 
+// those the player hasn't hidden, by name
+std::vector<content::ListedCharacter> ReadCharacters() {
+    std::vector<content::ListedCharacter> characters = content::LastCharacters();
+    const std::vector<std::string> hidden = content::SplitHiddenCharacters(REXCVAR_GET(hidden_characters));
+    std::erase_if(characters, [&](const auto& c) { return std::ranges::find(hidden, c.name) != hidden.end(); });
+    std::ranges::sort(characters, {}, &content::ListedCharacter::title);
+    return characters;
+}
+
 // Reading the songs waits on the game, so it has a thread of its own
 void SongsThread(Runtime& rt) {
     std::vector<int32_t> ids;
@@ -339,6 +348,11 @@ void SongsThread(Runtime& rt) {
         if (!On()) continue;
         // a song is no time to read thousands, but once with none there's no queue
         if (!ids.empty() && test::GameState::Get().InGame()) continue;
+        {
+            auto characters = ReadCharacters();
+            std::lock_guard lock(rt.mutex);
+            rt.party.SetCharacters(std::move(characters));
+        }
         if (auto songs = ReadSongs(ids)) {
             REXLOG_INFO("Party queue: {} songs to ask for", songs->size());
             std::lock_guard lock(rt.mutex);
@@ -389,6 +403,7 @@ void Run(Runtime& rt) {
             SetLockRules({});
             SetBandRules({});
             SetBandNames({});
+            SetBandCharacters({});
             SetBandPicks({}, 0);
             auto_singer::SetSignUp({});
             SetPreviewSong({});
@@ -435,6 +450,7 @@ void Run(Runtime& rt) {
             SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join, board,
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());
+            SetBandCharacters(rt.party.Characters());
             SetBandPicks(rt.party.Picks(), rt.party.Starts());
             auto_singer::SetSignUp(rt.party.Singer());
             // the song list plays it, so only over that
@@ -454,6 +470,7 @@ void Run(Runtime& rt) {
     SetLockRules({});
     SetBandRules({});
     SetBandNames({});
+    SetBandCharacters({});
     SetBandPicks({}, 0);
     auto_singer::SetSignUp({});
     SetPreviewSong({});
@@ -514,6 +531,12 @@ std::shared_ptr<const ScreenInfo> Screen() {
     Runtime& rt = Rt();
     std::lock_guard lock(rt.screen_mutex);
     return rt.screen;
+}
+
+std::shared_ptr<const std::string> CharactersJson() {
+    Runtime& rt = Rt();
+    std::lock_guard lock(rt.mutex);
+    return rt.party.CharactersJson();
 }
 
 std::string QrSvg() {

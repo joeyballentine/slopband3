@@ -200,6 +200,10 @@ Route MatchRoute(std::string_view target) {
         route.endpoint = Endpoint::kPartyStyle;
     } else if (bare == "/party/songs") {
         route.endpoint = Endpoint::kPartySongs;
+    } else if (bare == "/party/characters") {
+        route.endpoint = Endpoint::kPartyCharacters;
+    } else if (bare == "/party/portrait") {
+        route.endpoint = Endpoint::kPartyPortrait;
     } else if (bare == "/party/qr.svg") {
         route.endpoint = Endpoint::kPartyQr;
     } else if (bare == "/karaoke") {
@@ -293,6 +297,13 @@ bool AllowedFontName(std::string_view name) {
     return std::ranges::all_of(name, [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '(' ||
                c == ')' || c == '-';
+    });
+}
+
+bool AllowedCharacterName(std::string_view name) {
+    if (name.empty() || name.size() > 64) return false;
+    return std::ranges::all_of(name, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     });
 }
 

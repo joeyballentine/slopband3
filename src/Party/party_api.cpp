@@ -123,6 +123,19 @@ void Party::SetCatalog(std::vector<CatalogSong> songs) {
     catalog_json_ = std::make_shared<const std::string>(out + "]}");
 }
 
+void Party::SetCharacters(std::vector<content::ListedCharacter> characters) {
+    characters_ = std::move(characters);
+    std::string out = "[";
+    for (size_t i = 0; i < characters_.size(); i++) {
+        out += (i ? ",[" : "[") + JsonString(characters_[i].name) + ',' + JsonString(characters_[i].title) + ']';
+    }
+    characters_json_ = std::make_shared<const std::string>(out + "]");
+}
+
+bool Party::HasCharacter(std::string_view name) const {
+    return std::ranges::find(characters_, name, &content::ListedCharacter::name) != characters_.end();
+}
+
 std::string Party::Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token) {
     if (pin_.empty()) return "Set a host PIN first in the game's settings, under Other Apps > Party queue";
     if (misses_.size() > kMaxMissAddresses) misses_.clear();
@@ -243,6 +256,13 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         if (what == "signup") SetDifficulties(args, guest);
         return what == "signup" ? queue_.SignUp(args.Int("entry"), *part, guest, false)
                                 : queue_.Leave(args.Int("entry"), *part, guest, false);
+    }
+    if (what == "character") {
+        // empty for another each song
+        const std::string name = args.Text("character");
+        if (!name.empty() && !HasCharacter(name)) return "The game doesn't have that character";
+        queue_.SetCharacter(guest, name);
+        return {};
     }
     if (what == "seen_notes") {
         queue_.ClearNotes(guest);
@@ -454,11 +474,44 @@ int Party::Up() const {
     return order.empty() ? 0 : order.front();
 }
 
+const Entry* Party::OnStage() const {
+    if (queue_.Current()) return &*queue_.Current();
+    // back at the song list with it not being started, it was called off
+    return pilot_.Busy() || named_screen_ != "song_select_screen" ? queue_.Get(starting_) : nullptr;
+}
+
+BandCharacters Party::Characters() const {
+    BandCharacters out;
+    const Entry* entry = OnStage();
+    if (!entry || characters_.empty()) return out;
+    // the lead and the harmonies are one singer on stage: the first of them
+    std::array<const Guest*, std::tuple_size_v<BandCharacters>> guests{};
+    for (size_t i = 0; i < kParts; i++) {
+        const Guest*& guest = guests[std::min(i, guests.size() - 1)];
+        if (!guest) guest = queue_.Find(entry->slots[i].guest);
+    }
+    const auto taken = [&](const std::string& name) { return std::ranges::find(out, name) != out.end(); };
+    for (size_t i = 0; i < guests.size(); i++) {
+        if (guests[i] && HasCharacter(guests[i]->character) && !taken(guests[i]->character)) {
+            out[i] = guests[i]->character;
+        }
+    }
+    // the rest get one of the song's own, the same each time this is asked
+    for (size_t i = 0; i < guests.size(); i++) {
+        if (!guests[i] || !out[i].empty()) continue;
+        const std::string seed = std::to_string(entry->id) + ":" + std::to_string(guests[i]->id);
+        size_t at = content::StandInIndex(seed, characters_.size());
+        for (size_t tries = 0; tries < characters_.size() && taken(characters_[at].name); tries++) {
+            at = (at + 1) % characters_.size();
+        }
+        if (!taken(characters_[at].name)) out[i] = characters_[at].name;
+    }
+    return out;
+}
+
 BandNames Party::Names() const {
     BandNames names;
-    const Entry* entry = queue_.Current() ? &*queue_.Current() : nullptr;
-    // back at the song list with it not being started, it was called off
-    if (!entry && (pilot_.Busy() || named_screen_ != "song_select_screen")) entry = queue_.Get(starting_);
+    const Entry* entry = OnStage();
     if (!entry) return names;
     for (size_t i = 0; i < kParts; i++) {
         const Guest* g = queue_.Find(entry->slots[i].guest);
@@ -710,7 +763,7 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
     std::string out = std::string("{\"host\":") + Bool(caller.host) + ",\"catalog\":" + std::to_string(catalog_version_);
     if (const Guest* me = queue_.Find(caller.guest)) {
         out += ",\"me\":{\"id\":" + std::to_string(me->id) + ",\"name\":" + JsonString(me->name) +
-               ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
+               ",\"character\":" + JsonString(me->character) + ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
         for (size_t i = 0; i < me->notes.size(); i++) out += (i ? "," : "") + JsonString(me->notes[i]);
         out += "],\"difficulty\":{";
         bool first = true;

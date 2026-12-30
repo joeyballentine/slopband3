@@ -19,6 +19,7 @@
 #include "src/Net/home_assistant.h"
 #include "src/Net/http_server.h"
 #include "src/Party/party_band.h"
+#include "src/Party/party_characters.h"
 #include "src/Test/game_state.h"
 #include "src/Test/test_server.h"
 
@@ -84,6 +85,7 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::band_size::RunFrame(ctx, base);
     band3::head_to_head::RunFrame(ctx, base);
     band3::party_queue::RunBandFrame(ctx, base);
+    band3::party_queue::RunCharactersFrame(ctx, base);
     band3::auto_singer::RunFrame(ctx, base);
     band3::autoplay::RunFrame(ctx, base);
     band3::quit_button::RunFrame(ctx, base);

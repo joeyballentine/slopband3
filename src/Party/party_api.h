@@ -13,9 +13,11 @@
 #include "autopilot.h"
 #include "band_picks.h"
 #include "party_band.h"
+#include "party_characters.h"
 #include "menu_lock.h"
 #include "party_queue.h"
 #include "party_screen.h"
+#include "src/Content/character_list.h"
 
 // What the party pages (web/party.html, host.html, board.html) say to band3
 // and hear back: JSON in, JSON out. It holds the queue, who the host's phones
@@ -105,8 +107,14 @@ public:
     bool HasCatalog() const { return !catalog_.empty(); }
     // GET /party/songs, made once for each catalog
     std::shared_ptr<const std::string> CatalogJson() const { return catalog_json_; }
+    // the characters guests can be
+    void SetCharacters(std::vector<content::ListedCharacter> characters);
+    // GET /party/characters, made once for each list
+    std::shared_ptr<const std::string> CharactersJson() const { return characters_json_; }
     // the guests on the song playing, or the one being started
     BandNames Names() const;
+    // and who they are on stage
+    BandCharacters Characters() const;
     // what the players choosing parts for the song being started signed up for
     BandPicks Picks() const;
     // VocalsSignUp for the song being started
@@ -152,6 +160,9 @@ private:
     std::string StateJson(const Caller& caller, Clock::time_point now) const;
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
     std::string StartEntry(int entry, Clock::time_point now);
+    // the song playing or being started; null for none
+    const Entry* OnStage() const;
+    bool HasCharacter(std::string_view name) const;
     void SetDifficulties(const CallArgs& args, int guest);
     // `aside` false: as if the host weren't using the remote
     ScreenKind Showing(Clock::time_point now, bool aside = true) const;
@@ -180,6 +191,8 @@ private:
     std::unordered_map<std::string, size_t> by_shortname_;
     std::shared_ptr<const std::string> catalog_json_ = std::make_shared<const std::string>("{\"version\":0,\"songs\":[]}");
     int catalog_version_ = 0;
+    std::vector<content::ListedCharacter> characters_;
+    std::shared_ptr<const std::string> characters_json_ = std::make_shared<const std::string>("[]");
     uint64_t revision_ = 1;
 
     struct Misses {
