@@ -100,19 +100,19 @@ ServerCheck RunServerCheck(const std::string& server, uint16_t port, const std::
         result.error = std::move(error);
         return result;
     };
-    if (server.empty()) return fail("Type the GoCentral server's address in first");
+    if (server.empty()) return fail("Enter the GoCentral server's address first");
     const auto endpoint = online::ParseEndpoint(server, port);
-    if (!endpoint) return fail("'" + server + "' isn't a server's name or address");
+    if (!endpoint) return fail("'" + server + "' isn't a valid server address");
     if (endpoint->port != port) {
-        return fail("The game always uses port " + std::to_string(port) + ": type the server's name alone");
+        return fail("Enter the address without a port. The game always uses " + std::to_string(port));
     }
-    if (!StartWinsock()) return fail("Winsock didn't start");
+    if (!StartWinsock()) return fail("Couldn't start Windows networking");
     const std::vector<uint32_t> found = net::ResolveIPv4(endpoint->host);
-    if (found.empty()) return fail("No IPv4 address for " + endpoint->host + ": check the name");
+    if (found.empty()) return fail("Couldn't find " + endpoint->host + ". Check the address");
     result.address = rooms::Ipv4Text(found.front()) + ":" + std::to_string(port);
 
     const socket_t s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (s == kNoSocket) return fail("Couldn't make a socket");
+    if (s == kNoSocket) return fail("Couldn't open a network connection");
     sockaddr_in to{};
     to.sin_family = AF_INET;
     to.sin_port = htons(port);
@@ -120,7 +120,7 @@ ServerCheck RunServerCheck(const std::string& server, uint16_t port, const std::
     // connected, so only the server's datagrams come in, and a closed port says so
     if (!SetNonBlocking(s) || connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0) {
         CloseSocket(s);
-        return fail("Couldn't make a socket");
+        return fail("Couldn't open a network connection");
     }
 
     std::mt19937 random(std::random_device{}());
@@ -156,15 +156,13 @@ ServerCheck RunServerCheck(const std::string& server, uint16_t port, const std::
     if (round_trips.empty()) {
         if (stopped()) return fail("Stopped");
         if (closed) {
-            return fail(result.address + " is up, but nothing answers on port " + std::to_string(port) +
-                        ": GoCentral isn't running there");
+            return fail(result.address + " is up, but GoCentral isn't running on port " + std::to_string(port));
         }
-        return fail("No answer from " + server + " (" + result.address + "): GoCentral isn't running there, or "
-                    "a firewall drops UDP port " + std::to_string(port));
+        return fail("No answer from " + server + " (" + result.address + "). GoCentral may not be "
+                    "running there, or a firewall may be blocking UDP port " + std::to_string(port));
     }
     if (other_key) {
-        return fail(server + " is a GoCentral server, but not one for Rock Band 3 on the Xbox 360, which band3 "
-                    "plays as: its operator set it up for another console");
+        return fail(server + " is a GoCentral server, but it isn't set up for Rock Band 3 on Xbox 360");
     }
     std::sort(round_trips.begin(), round_trips.end());
     const size_t mid = round_trips.size() / 2;
@@ -231,14 +229,14 @@ std::string ServerCheckValue(const ServerCheck& check) {
 std::string ServerCheckDetail(const ServerCheck& check) {
     switch (check.state) {
     case ServerCheck::State::kIdle: return {};
-    case ServerCheck::State::kChecking: return "Asking " + check.server + " for a connection...";
+    case ServerCheck::State::kChecking: return "Connecting to " + check.server + "...";
     case ServerCheck::State::kFailed: return check.error;
     case ServerCheck::State::kReachable: break;
     }
     std::string text = check.server;
     if (!check.address.empty() && check.address.rfind(check.server, 0) != 0) text += " (" + check.address + ")";
-    text += " answered as a GoCentral server for Rock Band 3. Ping " + MsText(check.ping_ms) +
-            ". The test doesn't log in: when you play, Rock Central signs in with player 1's profile name.";
+    text += " is a working GoCentral server for Rock Band 3. Ping " + MsText(check.ping_ms) +
+            ". This doesn't test signing in, which uses player 1's profile name.";
     return text;
 }
 

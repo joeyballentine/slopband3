@@ -350,8 +350,8 @@ void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {
     }
     const auto left = std::chrono::duration_cast<std::chrono::seconds>(
         discord_join::kRequestLifetime - (discord_join::Clock::now() - request->received));
-    const std::string countdown = "Accepting takes your game online. " +
-                                  std::to_string(std::max<long long>(left.count(), 0)) + " s to answer.";
+    const std::string countdown = "Your game goes online if you accept. " +
+                                  std::to_string(std::max<long long>(left.count(), 0)) + " s left.";
     if (request->user_id != request_user_ || !request_box_) {
         const std::string user = request->user_id;
         request_user_ = user;
@@ -591,10 +591,10 @@ void InGameSettingsDialog::EnsureModel() {
                         },
                 });
     if (const auto problem = ConfigFileProblem(config_path_)) {
-        screen_->ShowBox(ui::Box{.title = "band3.toml couldn't be read",
+        screen_->ShowBox(ui::Box{.title = "Couldn't read band3.toml",
                                  .lines = {*problem,
-                                           "Saving replaces it, and the old file is kept as "
-                                           "band3.toml.bak."},
+                                           "If you save, it's replaced and the old file is kept "
+                                           "as band3.toml.bak."},
                                  .options = {"OK"},
                                  .cancel = 0});
     }

@@ -53,9 +53,8 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
         return {
             {ci::TypeSpec{"songs", 1, {}, false, false, 2400ull << 20, 120},
              "Songs",
-             "Imports Rock Band 1's disc songs into band3's library as individual packages. "
-             "Songs you already have in your song folders (such as an official export pack) "
-             "are skipped automatically."},
+             "Import Rock Band 1's disc songs into your library as individual packages. Songs "
+             "already in your song folders (such as an official export pack) are skipped."},
             {ci::TypeSpec{"venues", 1, {}, true, true, 650ull << 20, 45},
              "Venues",
              "41 Rock Band 1 venues (small clubs, big clubs, arenas, and 9 theaters) with their "
@@ -63,7 +62,7 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
             {ci::TypeSpec{"sounds", 1, {}, true, true, 5ull << 20, 5},
              "In-game sounds",
              "Classic misses, overdrive, fail-outs, and count-in sounds (Settings > Audio > "
-             "In-game sounds: Classic). When Rock Band 2 is also added, Rock Band 2 supplies them."},
+             "In-game sounds: Classic). If you also add Rock Band 2, its sounds are used instead."},
             {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
              "Intro & credits movies",
              "Rock Band 1's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
@@ -73,9 +72,8 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
         return {
             {ci::TypeSpec{"songs", 1, {}, false, false, 3500ull << 20, 180},
              "Songs",
-             "Imports Rock Band 2's disc songs into band3's library as individual packages. "
-             "Songs you already have in your song folders (such as an official export pack) "
-             "are skipped automatically."},
+             "Import Rock Band 2's disc songs into your library as individual packages. Songs "
+             "already in your song folders (such as an official export pack) are skipped."},
             {ci::TypeSpec{"venues", 1, {}, true, false, 950ull << 20, 60},
              "Venues",
              "56 Rock Band 2 venues (small clubs, big clubs, arenas, and 11 theaters) with their "
@@ -579,7 +577,7 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
                 break;
             }
             case ci::GameStatusKind::kCopyNotFound:
-                grp.status = "Not found at " + e.manifest.copy.path + ": pick it again.";
+                grp.status = "Not found at " + e.manifest.copy.path + ". Pick it again.";
                 grp.action_label = "Manage";
                 break;
             case ci::GameStatusKind::kLastImportFailed:
@@ -644,18 +642,18 @@ std::string ContentImportFlow::ActionValue(int game_index) const {
 std::string ContentImportFlow::AddCopyAbout() const {
     return "Pick a Games on Demand folder, an Xbox 360 .iso disc image, or an extracted copy of "
            "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van "
-           "Halen, 5, Warriors of Rock, or Band Hero. A folder holding several copies adds them "
-           "all at once. Nothing is searched on your drives without asking.";
+           "Halen, 5, Warriors of Rock, or Band Hero. To add several copies at once, pick the "
+           "folder that holds them. band3 won't search your drives without asking.";
 }
 
 std::string ContentImportFlow::ImportAllAbout() const {
-    return "Imports every added copy that has unbuilt or updated content types enabled.";
+    return "Import every copy you've added that has new or updated content turned on.";
 }
 
 std::string ContentImportFlow::ShadowedAbout() const {
-    return "Your user-data game folder or assets\\imports holds older hand-copied files at the "
-           "same paths as your managed imports. Moving just those files to a backup lets band3 "
-           "read the managed imports while keeping your settings and unrelated mods intact.";
+    return "Some hand-copied files in your user-data game folder or assets\\imports are being "
+           "used instead of your imported ones. Move just those files to a backup to use the "
+           "imported ones. Your settings and other mods aren't changed.";
 }
 
 std::string ContentImportFlow::TypeAbout(int encoded_index) const {
@@ -674,12 +672,11 @@ std::string ContentImportFlow::ActionAbout(int game_index) const {
     if (!e->manifest.copy.title_id.empty()) about += " (Title ID " + e->manifest.copy.title_id + ")";
     about += ".";
     if (host_.where == Where::kInGame) {
-        about += "\n\nIn game, newly imported disc songs appear in Quickplay right away without "
-                 "restarting. Venues, movies, sounds, clothes, characters, and rebuilds apply at "
-                 "the next start.";
+        about += "\n\nNewly imported disc songs appear in Quickplay right away. Venues, movies, "
+                 "sounds, clothes, characters, and rebuilds apply at the next start.";
     }
     if (!pending_.last_problem.empty()) {
-        about += "\n\nLast start couldn't apply a pending change: " + pending_.last_problem;
+        about += "\n\nCouldn't apply a pending change at the last start: " + pending_.last_problem;
     }
     return about;
 }
@@ -693,7 +690,7 @@ void ContentImportFlow::AddCopy() {
     Box box;
     box.title = "Add an Xbox 360 copy";
     box.lines = {"Pick a Games on Demand folder, a .iso disc image, or an extracted disc folder.",
-                 "A folder holding several copies adds all of them at once."};
+                 "To add several copies at once, pick the folder that holds them."};
     box.options = {"Browse drives and folders", "Choose a folder\xE2\x80\xA6",
                    "Choose an .iso\xE2\x80\xA6", "Cancel"};
     box.cancel = 3;
@@ -717,10 +714,10 @@ void ContentImportFlow::ResolveShadowed() {
     Box box;
     box.title = "Move shadowed files to backup?";
     box.lines = {
-        std::to_string(n) + " file(s) in your game folder or assets\\imports shadow files provided "
-                            "by Content Import.",
-        "band3 will move only those exact files into imports\\shadowed_backup_<date>\\. Your "
-        "settings and unrelated files stay untouched.",
+        std::to_string(n) + " file(s) in your game folder or assets\\imports are being used "
+                            "instead of imported ones.",
+        "Only those files will be moved, to imports\\shadowed_backup_<date>\\. Your settings and "
+        "other files aren't changed.",
     };
     box.options = {"Move to backup", "Cancel"};
     box.cancel = 1;
@@ -738,7 +735,7 @@ void ContentImportFlow::ResolveShadowed() {
             Box done;
             done.title = "Shadowed files backed up";
             done.lines = {"Moved to " + rex::path_to_utf8(backup_dir) + ".",
-                          "Restart band3 for the game to load the managed imports."};
+                          "Restart band3 to use the imported files."};
             done.options = {"Restart band3 now", "Later"};
             done.cancel = 1;
             done.chosen = [this](int c) {
@@ -864,11 +861,11 @@ void ContentImportFlow::CommitToggle(const std::string& game, const std::string&
         box.title = "Turn off " + target_label + " and " + deps + "?";
         if (type_id == "clothes" && out.blocking_dependents.size() == 1 &&
             out.blocking_dependents[0] == "characters") {
-            box.lines = {"The classic characters wear these clothes, so turning off Clothes "
-                         "turns off Characters too."};
+            box.lines = {"The classic characters wear these clothes, so Characters will be turned "
+                         "off too."};
         } else {
-            box.lines = {deps + " need " + target_label + ", so turning off " + target_label +
-                         " turns off " + deps + " too."};
+            box.lines = {deps + " need " + target_label + ", so " + deps +
+                         " will be turned off too."};
         }
         box.options = {"Turn off " + target_label + " and " + deps, "Cancel"};
         box.cancel = 1;
@@ -1010,7 +1007,7 @@ void ContentImportFlow::EnsureRuntimeThen(std::function<void()> after_ready) {
         "Content Import needs a one-time download of Python " + artifact->python_version +
             (artifact->wheels.empty() ? "" : " and required packages (NumPy, Pillow, Embree)") + " (" +
             FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source + ").",
-        "band3 verifies every SHA-256 and keeps it in your user data folder.",
+        "The download is verified and kept in your user data folder.",
     };
     box.options = {"Download and continue", "Cancel"};
     box.cancel = 1;
@@ -1096,7 +1093,7 @@ void ContentImportFlow::StartIdentify(const fs::path& path) {
         } else if (res.identify_event) {
             job->identified = res.identify_event->copies;
         } else {
-            job->error = "Importer did not return copy information";
+            job->error = "Couldn't read this copy";
         }
         job->done.store(true, std::memory_order_release);
     }).detach();
@@ -1174,8 +1171,8 @@ void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& gam
         Box box;
         box.title = "Untested disc version";
         box.lines = {
-            names + " has a disc fingerprint that wasn't on the tested list.",
-            "It will likely still import cleanly, and the fingerprint is recorded in the log.",
+            names + " isn't one of the disc versions that have been tested.",
+            "It will probably still import correctly. The disc's fingerprint is recorded in the log.",
         };
         box.options = {"Import anyway", "Cancel"};
         box.cancel = 1;
@@ -1691,8 +1688,8 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
     }
     if (!shadowed_.empty()) {
         summary_lines.push_back(std::to_string(shadowed_.size()) +
-                                " older loose file(s) shadow this import. Use 'Resolve shadowed "
-                                "files' to back them up.");
+                                " older loose file(s) are being used instead of imported ones. "
+                                "Choose Resolve shadowed files to back them up.");
     }
 
     if (summary_lines.empty()) return;
@@ -1724,10 +1721,10 @@ void ContentImportFlow::AskRemove(const GameEntry& entry) {
     Box box;
     box.title = "Remove " + name + "?";
     box.lines = {
-        "Deletes band3's imported files for " + name + ". Your original Xbox 360 copy is never touched.",
+        "This deletes the imported files for " + name + ". Your original Xbox 360 copy isn't changed.",
     };
     if (host_.where == Where::kInGame) {
-        box.lines.push_back("In game, removal applies at the next start.");
+        box.lines.push_back("The files are removed at the next start.");
     }
     box.options = {"Remove", "Cancel"};
     box.cancel = 1;
@@ -1748,7 +1745,7 @@ void ContentImportFlow::ExecuteRemove(const std::string& game) {
         Reload();
         Box box;
         box.title = name + " marked for removal";
-        box.lines = {"band3 removes its imported files at the next start."};
+        box.lines = {"The imported files will be removed at the next start."};
         box.options = {"Later, at the next start"};
         box.cancel = 0;
         if (host_.restart) box.options.push_back("Restart band3 now");
@@ -1827,11 +1824,11 @@ std::string ContentImportFlow::CloneHeroStatusLine() const {
     if (s.settings.rebuild_pending) line = "Rebuild all at the next start. ";
     if (!s.in_game) {
         line += std::to_string(s.converted) + " converted";
-        if (!s.left_out.empty()) line += ", " + std::to_string(s.left_out.size()) + " left out";
-        line += ". The songs in your content folders are found and converted while the game runs";
+        if (!s.left_out.empty()) line += ", " + std::to_string(s.left_out.size()) + " skipped";
+        line += ". Songs in your content folders are converted while the game is running";
         if (s.settings.paused) line += " (paused now)";
         if (s.settings.consent == ch::Consent::kNo && !s.runtime_ready) {
-            line += "; you said no to downloading the converter, so they're left out";
+            line += ". Songs are skipped because you declined the converter download";
         }
         return line + ".";
     }
@@ -1844,24 +1841,24 @@ std::string ContentImportFlow::CloneHeroStatusLine() const {
         line += "Converting " + std::to_string(s.done) + " of " + std::to_string(s.total);
         if (!s.item.empty()) line += ": " + s.item;
         return line + " \xC2\xB7 " + std::to_string(s.converted) + " converted, " +
-               std::to_string(s.left_out.size()) + " left out.";
+               std::to_string(s.left_out.size()) + " skipped.";
     }
     if (s.found_known && s.found == 0 && s.converted == 0) {
-        return line + "None in your content folders. A folder holding song.ini and notes.mid or notes.chart, "
-                      "or a .sng file, is one; band3 converts each, once, without changing it.";
+        return line + "No songs in your content folders. Add a folder with song.ini and notes.mid "
+                      "or notes.chart, or a .sng file. Your files aren't changed.";
     }
     line += std::to_string(s.found) + " found, " + std::to_string(s.converted) + " converted, " +
-            std::to_string(s.left_out.size()) + " left out";
+            std::to_string(s.left_out.size()) + " skipped";
     switch (s.blocker) {
     case ch::Blocker::kPaused:
-        line += ". Paused: " + Songs(s.waiting) + " wait";
+        line += ". Paused with " + Songs(s.waiting) + " waiting";
         break;
     case ch::Blocker::kNeedsAnswer:
-        line += ". " + Songs(s.waiting) + " wait for your answer about downloading the converter: choose Songs";
+        line += ". " + Songs(s.waiting) + " waiting. Choose Songs to download the converter";
         break;
     case ch::Blocker::kDeclined:
-        line += ". " + Songs(s.waiting) + " left out, as you said no to downloading the converter; choose Songs to "
-                "be asked again";
+        line += ". " + Songs(s.waiting) + " skipped because you declined the converter download. "
+                                          "Choose Songs to download it";
         break;
     case ch::Blocker::kUnsupported:
     case ch::Blocker::kProblem:
@@ -1871,7 +1868,7 @@ std::string ContentImportFlow::CloneHeroStatusLine() const {
         if (s.waiting) line += ", " + Songs(s.waiting) + " still to convert";
         break;
     }
-    if (s.next_start) line += ". " + Songs(s.next_start) + " changed: converted again at the next start";
+    if (s.next_start) line += ". " + Songs(s.next_start) + " changed and will be converted again at the next start";
     return line + ".";
 }
 
@@ -1890,24 +1887,25 @@ std::string ContentImportFlow::CloneHeroRebuildValue() const {
 
 std::string ContentImportFlow::CloneHeroAbout() const {
     std::string about =
-        "Songs made for Clone Hero and YARG in your content folders (a folder holding song.ini and notes.mid or "
-        "notes.chart, or a .sng file) are converted, each once, into a package of its own in your user data "
-        "folder, and appear in the Music Library. The songs themselves are never changed. A song changed later "
-        "is converted again; one that can't be converted is left out, with the reason here and in the log.";
+        "Convert Clone Hero and YARG songs in your content folders and add them to the Music "
+        "Library. Each song is a folder with song.ini and notes.mid or notes.chart, or a .sng "
+        "file. Converted songs are saved in your user data folder, and the originals aren't "
+        "changed. If you edit a song, it's converted again. Songs that can't be converted are "
+        "listed here and in the log.";
     if (AwaitsAnswer(clonehero_)) {
-        about += "\n\nConverting needs a one-time download, as Content Import's does. Press A to start it.";
+        about += "\n\nThis needs a one-time download, the same one Content Import uses. Select "
+                 "this to start it.";
     }
     return about;
 }
 
 std::string ContentImportFlow::CloneHeroPauseAbout() const {
-    return "Stops converting songs (a library of thousands dropped in at once takes a while). Songs found while "
-           "it's on wait, and the entry says how many; the ones converted stay in the Music Library.";
+    return "Pause converting songs, for example while adding a large library. New songs wait "
+           "until you turn this off. Songs already converted stay in the Music Library.";
 }
 
 std::string ContentImportFlow::CloneHeroRebuildAbout() const {
-    return "Converts every song again, at the next start, before the game opens any of them: the game may have "
-           "them open now. Scores stay, as each song keeps its song_id.";
+    return "Convert every song again at the next start. Your scores are kept.";
 }
 
 void ContentImportFlow::AskCloneHeroOnce() {
@@ -1936,18 +1934,19 @@ void ContentImportFlow::AskCloneHeroDownload() {
     box.title = "Convert Clone Hero and YARG songs?";
     box.lines = {
         "",
-        "That needs a one-time download of Python " + artifact->python_version + " and its packages (" +
+        "This needs a one-time download of Python " + artifact->python_version + " and its packages (" +
             FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source +
-            "), as Content Import's does. band3 verifies every SHA-256 and keeps it in your user data folder.",
+            "), the same one Content Import uses. It's verified and kept in your user data folder.",
     };
     if (s.in_game && s.waiting) {
-        box.lines[0] = Songs(s.waiting) + " in your content folders are made for Clone Hero or YARG. band3 converts "
-                       "each, once, into a package in your user data folder; the songs themselves aren't changed.";
+        box.lines[0] = Songs(s.waiting) + " in your content folders will be converted and saved "
+                                          "in your user data folder. The originals aren't changed.";
     } else {
-        box.lines[0] = "Songs in your content folders made for Clone Hero or YARG are converted, each once, into a "
-                       "package in your user data folder, while the game runs; the songs themselves aren't changed.";
+        box.lines[0] = "Clone Hero and YARG songs in your content folders will be converted while "
+                       "the game is running, and saved in your user data folder. The originals "
+                       "aren't changed.";
     }
-    box.options = {"Download and convert", "No, leave them out"};
+    box.options = {"Download and convert", "Don't convert"};
     box.cancel = 1;
     box.chosen = [this](int choice) {
         const bool yes = choice == 0;
@@ -1959,11 +1958,11 @@ void ContentImportFlow::AskCloneHeroDownload() {
         }
         if (!host_.note) return;
         if (!yes) {
-            host_.note("Clone Hero songs left out; choose Songs to be asked again", false);
+            host_.note("Songs won't be converted. Choose Songs to change this", false);
         } else if (host_.where == Where::kInGame) {
-            host_.note("Downloading the converter; songs appear in the Music Library as they're converted", true);
+            host_.note("Downloading the converter. Songs appear in the Music Library as they're converted", true);
         } else {
-            host_.note("Clone Hero songs are converted when the game starts", true);
+            host_.note("Clone Hero songs will be converted when the game starts", true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));
@@ -2000,7 +1999,8 @@ void ContentImportFlow::ShowCloneHeroSongs() {
         });
     }
     if (s.left_out.size() > kShown) {
-        box.lines.push_back("And " + std::to_string(s.left_out.size() - kShown) + " more left out: the log has them all.");
+        box.lines.push_back("And " + std::to_string(s.left_out.size() - kShown) +
+                            " more skipped. See the log for the full list.");
     }
     if (!s.last_log.empty() && host_.open_log) {
         box.options.push_back("Open the last log");
@@ -2009,7 +2009,7 @@ void ContentImportFlow::ShowCloneHeroSongs() {
         actions.push_back([this, log] { host_.open_log(log); });
     }
     if (s.settings.consent == ch::Consent::kNo && !s.runtime_ready) {
-        box.options.push_back("Ask about the download again");
+        box.options.push_back("Download the converter");
         box.details.push_back("");
         actions.push_back([this] { AskCloneHeroDownload(); });
     }
@@ -2033,7 +2033,7 @@ void ContentImportFlow::ToggleCloneHeroPause() {
     if (!err.empty()) {
         if (host_.note) host_.note(err, false);
     } else if (host_.note) {
-        host_.note(paused ? "Converting Clone Hero songs paused" : "Converting Clone Hero songs goes on", true);
+        host_.note(paused ? "Clone Hero conversion paused" : "Clone Hero conversion resumed", true);
     }
 }
 
@@ -2042,15 +2042,15 @@ void ContentImportFlow::CloneHeroRebuild() {
     if (clonehero_.settings.rebuild_pending) {
         const std::string err = ch::RequestRebuildAll(folder_, false);
         RefreshCloneHero(true);
-        if (host_.note) host_.note(err.empty() ? "Rebuild all taken back" : err, err.empty());
+        if (host_.note) host_.note(err.empty() ? "Rebuild cancelled" : err, err.empty());
         return;
     }
     Box box;
     box.title = "Rebuild every Clone Hero song?";
     box.lines = {
-        "At the next start, before the game opens any of them, band3 deletes the " + Songs(clonehero_.converted) +
-            " it converted and converts every one again. Scores stay: each keeps its song_id.",
-        "Until they're converted again they aren't in the Music Library.",
+        "At the next start, the " + Songs(clonehero_.converted) +
+            " already converted will be deleted and converted again. Your scores are kept.",
+        "Songs won't be in the Music Library until they've been converted again.",
     };
     box.options = {"Rebuild all at the next start", "Cancel"};
     if (host_.where == Where::kInGame && host_.restart) box.options.insert(box.options.begin() + 1, "Rebuild all and restart now");
@@ -2066,7 +2066,7 @@ void ContentImportFlow::CloneHeroRebuild() {
         if (choice == 1 && host_.restart) {
             host_.restart();
         } else if (host_.note) {
-            host_.note("Every Clone Hero song is converted again at the next start", true);
+            host_.note("Every Clone Hero song will be converted again at the next start", true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));

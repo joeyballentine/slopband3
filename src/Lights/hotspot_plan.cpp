@@ -39,10 +39,10 @@ bool ValidPassword(std::string_view password) {
 }
 
 std::string ConfigProblem(const Config& config) {
-    if (!ValidName(config.name)) return "Give the hotspot a network name of up to 32 characters.";
-    if (config.password.empty()) return "Set a password of 8 to 63 characters to start the hotspot.";
+    if (!ValidName(config.name)) return "Enter a network name of up to 32 characters.";
+    if (config.password.empty()) return "Enter a password of 8 to 63 characters.";
     if (!ValidPassword(config.password)) {
-        return "The password needs 8 to 63 characters, letters, digits and symbols only.";
+        return "Use 8 to 63 characters for the password: letters, digits and symbols only.";
     }
     return {};
 }

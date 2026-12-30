@@ -143,7 +143,7 @@ categories and controls. B or Escape goes back to the pause menu, and Start stra
 game.
 
 - Changes apply as you make them, or the next time the game loads what they affect. A row that
-  needs a restart says **Applies when band3 restarts**, and leaving Settings with such changes
+  needs a restart says **Restart band3 to apply**, and leaving Settings with such changes
   lists them.
 - The folders the game took as it started are locked: **Change this from the launcher**.
 - Test Controllers and the mic level meters aren't here, since the game is using the devices.
@@ -455,7 +455,7 @@ finding videos.
   yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to sign in
   for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
 - **Videos downloaded earlier** are checked against YouTube Music in the background while the
-  launcher is open. One that isn't the official video is marked **Flagged: not official**, with
+  launcher is open. One that isn't the official video is marked **Not official**, with
   **Find the official video** (replaces it once one is found and synced) or **Keep it**.
 
 ### Music Videos screen

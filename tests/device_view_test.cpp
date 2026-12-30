@@ -25,7 +25,7 @@ TEST_CASE("devices are labelled by kind, and pads and instruments by the subtype
     CHECK(DeviceKindLabel(DeviceKind::kSynthetic, "Keyboard and Mouse", input::kSubtypeGamepad) ==
           "Keyboard and mouse");
     CHECK(DeviceKindLabel(DeviceKind::kSynthetic, "None", input::kSubtypeGamepad) ==
-          "Stand-in (presses nothing)");
+          "Placeholder (no input)");
     CHECK(DeviceKindLabel(DeviceKind::kVirtual, "Pad", input::kSubtypeDrums) ==
           "Virtual drum kit (debug)");
     CHECK(DeviceKindLabel(DeviceKind::kVirtual, "Pad", std::nullopt) == "Virtual instrument (debug)");
@@ -38,7 +38,7 @@ TEST_CASE("devices are labelled by kind, and pads and instruments by the subtype
           "MIDI guitar (experimental)");
     CHECK(DeviceKindLabel(DeviceKind::kSdlCopy, "Pad", std::nullopt).find("unused") != std::string::npos);
     CHECK(DeviceKindLabel(DeviceKind::kStageKit, "Pad", std::nullopt) ==
-          "Stage Kit (lit from Settings > Lights, not a player)");
+          "Stage Kit (set up in Settings > Lights)");
 }
 
 TEST_CASE("the SDK's stand-in is told from the keyboard by name") {

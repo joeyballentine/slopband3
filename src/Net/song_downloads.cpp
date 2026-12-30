@@ -90,9 +90,9 @@ Download* FindDownload(State& state, std::string_view file_id) {
 std::string CheckPackage(std::string_view first) {
     const auto header = content::ParsePackageHeader(
         std::span(reinterpret_cast<const uint8_t*>(first.data()), first.size()));
-    if (!header) return "it isn't an Xbox 360 package (CON or LIVE), so it wasn't kept";
+    if (!header) return "the file isn't an Xbox 360 package (CON or LIVE)";
     if (std::ranges::find(content::kRb3TitleIds, header->title_id) == std::end(content::kRb3TitleIds)) {
-        return "it isn't a Rock Band package, so it wasn't kept";
+        return "the file isn't a Rock Band package";
     }
     return {};
 }
@@ -247,7 +247,7 @@ std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path
     fs::rename(partial, path, ec);
     if (ec) {
         fs::remove(partial, ec);
-        return "couldn't put the file in place: " + ec.message();
+        return "couldn't save the file: " + ec.message();
     }
     return {};
 }
@@ -431,10 +431,10 @@ void CheckWork() {
         const web::Reply reply = web::PostForm(request.url, request.form);
         if (!reply.error.empty()) return EndCheck(std::nullopt, "couldn't reach RhythmVerse: " + reply.error);
         if (reply.status != 200) {
-            return EndCheck(std::nullopt, "RhythmVerse answered " + std::to_string(reply.status));
+            return EndCheck(std::nullopt, "RhythmVerse returned error " + std::to_string(reply.status));
         }
         const auto result = ParseSearch(reply.body);
-        if (!result) return EndCheck(std::nullopt, "RhythmVerse's reply wasn't one band3 can read");
+        if (!result) return EndCheck(std::nullopt, "couldn't read RhythmVerse's reply");
         for (const Song& song : result->songs) newest = std::max(newest, song.updated);
         std::string text;
         {

@@ -128,8 +128,8 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 // a secure page is the only kind a browser gives the microphone
 function showWarning() {
   const iphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
-  $("how").textContent = iphone ? "Tap Show Details, then visit this website."
-                                : "Tap Advanced, then Proceed.";
+  $("how").textContent = iphone ? "Tap Show Details, then tap visit this website."
+                                : "Tap Advanced, then tap Proceed.";
   $("continue").href = "https://" + location.host + "/sing" + location.hash;
   $("warning").hidden = false;
 }
@@ -197,7 +197,7 @@ async function openMicrophone() {
   const channel = new MessageChannel();
   node.port.postMessage(channel.port1, [channel.port1]);
   worker.postMessage({port: channel.port2, rate: context.sampleRate}, [channel.port2]);
-  stream.getAudioTracks()[0].onended = () => stop("The microphone was turned off");
+  stream.getAudioTracks()[0].onended = () => stop("The microphone stopped. Pick a part to start again.");
   await context.resume();
 }
 
@@ -221,13 +221,13 @@ function hear(message) {
   }
 }
 
-const PROBLEMS = {taken: "Someone else is singing that", full: "All of the game's microphones are in use",
-                  rate: "The game can't use this microphone"};
+const PROBLEMS = {taken: "Someone else is singing that part", full: "All of the game's microphones are in use",
+                  rate: "This phone's microphone isn't supported"};
 
 async function join(wanted, take) {
   const settings = stream.getAudioTracks()[0].getSettings();
   await ask({do: "join", part: wanted, rate: context.sampleRate, take});
-  if (!state.ok) return PROBLEMS[state.error] || "The game didn't answer as expected";
+  if (!state.ok) return PROBLEMS[state.error] || "Something went wrong. Try again.";
   token = state.token;
   worker.postMessage({session: {token, rate: context.sampleRate, latency: settings.latency || context.baseLatency || 0.01}});
   part = wanted;
@@ -258,7 +258,7 @@ async function sing(wanted, take) {
     requestAnimationFrame(draw);
   } catch (e) {
     closeMicrophone();
-    stop(e.name === "NotAllowedError" ? "Allow the microphone in the browser's settings for this page"
+    stop(e.name === "NotAllowedError" ? "Allow microphone access for this page in your browser's settings"
        : e.name === "NotFoundError" ? "This device has no microphone"
        : "Couldn't reach the game");
   } finally {
@@ -409,7 +409,7 @@ function trouble(song) {
   if (context && context.state !== "running") return ["Microphone paused", "Resume", () => context.resume()];
   if (!state.song) return ["Waiting for a song"];
   if (song.problem === "nobody") return ["Get ready to sing the next song"];
-  if (song.problem === "solo") return ["The game has vocals on Solo", "Sing lead", () => changePart("lead")];
+  if (song.problem === "solo") return ["Vocals are set to Solo in the game", "Sing lead", () => changePart("lead")];
   if (song.problem === "missing") return [part === "lead" ? "No vocals in this song" : "No " + PARTS[part] + " in this song"];
   if (state.paused) return ["Paused"];
   return null;

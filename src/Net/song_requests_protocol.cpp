@@ -109,10 +109,10 @@ PairFinish ParsePairFinish(int status, std::string_view body) {
         if (state == "paired" && !finish.token.empty()) {
             finish.state = PairFinish::State::kPaired;
         } else {
-            finish.error = "the bot's answer had no token";
+            finish.error = "the bot didn't send a token";
         }
     } else {
-        finish.error = status ? "the bot answered " + std::to_string(status) : "no answer";
+        finish.error = status ? "the bot returned error " + std::to_string(status) : "no reply";
     }
     return finish;
 }

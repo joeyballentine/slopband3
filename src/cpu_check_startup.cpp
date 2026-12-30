@@ -21,16 +21,14 @@ namespace band3::cpu_check {
 namespace {
 
 constexpr char kNeedsV3[] =
-    "band3 can't run on this computer's processor.\n\n"
-    "It needs one with AVX2 (x86-64-v3): an Intel Core from 2013 (4th generation, Haswell) "
-    "or newer, or an AMD Ryzen or a 2015 or newer AMD (Excavator). Intel Pentiums and "
-    "Celerons from before about 2020 lack it.\n\n"
-    "This processor lacks: ";
+    "band3 can't run on this computer's processor.\n\nIt needs one with AVX2 (x86-64-v3): an "
+    "Intel Core from 2013 (4th generation, Haswell) or newer, or an AMD Ryzen or a 2015 or newer "
+    "AMD (Excavator). Intel Pentiums and Celerons from before about 2020 don't have "
+    "it.\n\nMissing from this processor: ";
 constexpr char kNeedsV2[] =
-    "This build of band3 can't run on this computer's processor.\n\n"
-    "It needs one with SSE4.2 (x86-64-v2): an Intel Core i3, i5 or i7 (2008) or newer, or "
-    "an AMD Bulldozer (2011), Jaguar or Ryzen or newer. Core 2s and older lack it.\n\n"
-    "This processor lacks: ";
+    "This build of band3 can't run on this computer's processor.\n\nIt needs one with SSE4.2 "
+    "(x86-64-v2): an Intel Core i3, i5 or i7 (2008) or newer, or an AMD Bulldozer (2011), Jaguar "
+    "or Ryzen or newer. Core 2s and older don't have it.\n\nMissing from this processor: ";
 static_assert(sizeof(kNeedsV3) >= sizeof(kNeedsV2), "Check sizes its text by kNeedsV3");
 
 Registers Checked() {

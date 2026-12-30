@@ -468,7 +468,7 @@ TEST_CASE("why a result isn't the song's official music video") {
                     "Provided to YouTube by Universal Music Group")) == "an art track");
     // without YouTube Music's word, nothing but a strong hit is known to be official
     lookup.ran = false;
-    CHECK(why(fan) == "not known to be official: YouTube Music couldn't be asked");
+    CHECK(why(fan) == "may not be official (couldn't check YouTube Music)");
     CHECK_FALSE(why(Video("offic", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)));
 }
 

@@ -10,17 +10,16 @@ std::string Message(std::string_view included, std::string_view including, std::
         text += including;
         text += " includes";
     }
-    text += ", so it can't go on.\n\nThe game data folder";
+    text += ".\n\nThe game data folder";
     if (!game_data.empty()) {
         text += " (";
         text += game_data;
         text += ")";
     }
     text +=
-        " is missing some of its files, as when an extraction or a copy stopped partway, or a "
-        "mod's files were only partly copied in. Extract the whole disc image into it again, then "
-        "copy Title Update 5's files or Rock Band 3 Deluxe's over it again.\n\nband3 will close "
-        "now. Its log says the same.";
+        " is missing some files. Extract the whole disc image into it again, then copy the files "
+        "from Title Update 5 or Rock Band 3 Deluxe over it.\n\nband3 will now close. These "
+        "details are also in its log.";
     return text;
 }
 

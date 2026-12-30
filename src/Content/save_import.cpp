@@ -158,14 +158,14 @@ std::string CheckSave(std::span<const uint8_t> save, uint32_t* revision) {
     }
     if (rev > kNewestRevision) {
         return "This save is newer (revision 0x" + Hex8(rev).substr(6) +
-               ") than the Rock Band 3 band3 runs can read.";
+               ") than this version of Rock Band 3 supports.";
     }
     return "";
 }
 
 Inspection Inspect(const fs::path& file) {
     std::error_code ec;
-    if (!fs::is_regular_file(file, ec)) return Problem("That isn't a file band3 can open.");
+    if (!fs::is_regular_file(file, ec)) return Problem("That isn't a file. Choose a Rock Band 3 save.");
     std::vector<uint8_t> head(content::kHeaderBytes);
     {
         std::ifstream in(file, std::ios::binary);

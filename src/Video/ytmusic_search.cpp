@@ -26,7 +26,7 @@ YtMusicLookup SearchYtMusic(std::string_view query, int max) {
         return lookup;
     }
     if (reply.status != 200) {
-        lookup.error = "YouTube Music answered " + std::to_string(reply.status);
+        lookup.error = "YouTube Music returned error " + std::to_string(reply.status);
         return lookup;
     }
     const std::optional<json::Value> root = json::Parse(reply.body);

@@ -325,7 +325,7 @@ from the song list, 20 seconds after someone asks for a song. It needs a control
 connected, and doesn't leave the main menu: open the song list first. Pressing a button on the
 Remote calls it off until the next song.
 It waits while the player who'd start it has their own menu open.
-**Start the next song by itself** on the host page turns it off, and the wait can be changed there.
+**Start the next song automatically** on the host page turns it off, and the wait can be changed there.
 
 **Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
 that instrument. It shows beside their name.
@@ -441,7 +441,7 @@ kinds:
 
 - **Same file**: copies of one package, in two folders or under two names. band3 loads only
   the first it finds; the rest only take up space. A copy that isn't the size of the one loaded
-  says **Another size**: look before setting it aside.
+  says **Different size**: look before setting it aside.
 - **Same song ID**: the game takes the first it loads (in the content folders' order, then by
   file name) and silently leaves the rest out. The one it has is **In use**, the rest **Left
   out**.
@@ -530,10 +530,10 @@ With **Share your song list** (`requests_share_library`, on) band3 sends the bot
 | What you see | |
 |---|---|
 | **None found** | the bot isn't running, or broadcasts don't reach it: Docker's default bridge network doesn't pass them, so use `br0` or host networking. A firewall must let band3 send and receive UDP on port 21072 |
-| "This game already has codes waiting" | three codes are still open for this PC: wait 5 minutes, or use one of them |
-| "The code ran out" | nobody typed it in 5 minutes, or it was typed wrong 5 times: select the row for a new one |
+| "Too many codes requested" | three codes are still open for this PC: wait 5 minutes, or use one of them |
+| "The code expired" | nobody typed it in 5 minutes, or it was typed wrong 5 times: select the row for a new one |
 | "Couldn't reach the bot" | the paired address doesn't answer. band3 keeps trying, and takes the bot's new address if it answers from one (a new container IP) |
-| "The bot doesn't know this game any more" | the game was unpaired in Discord, or the bot lost its data: pair again |
+| "This game is no longer paired with the bot" | the game was unpaired in Discord, or the bot lost its data: pair again |
 | A request says it isn't downloadable | it isn't on RhythmVerse, or it's somewhere band3 can't download from |
 
 The log's `Song requests:` lines follow it: bots found, pairing, each request and what became

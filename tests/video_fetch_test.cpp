@@ -207,7 +207,7 @@ TEST_CASE("a search for a sharper copy takes only a taller picture that matches 
         return t.candidate.video.id == "offic0001";
     });
     REQUIRE(offic != r.candidates.end());
-    CHECK(offic->problem == "no sharper than the video it has (1080p)");
+    CHECK(offic->problem == "no sharper than the current video (1080p)");
     // without the song's sound, a copy can't be checked: none's fetched
     Fixture unheard;
     unheard.song_sound = false;
@@ -272,7 +272,7 @@ TEST_CASE("a search's kept results are ranked again, the song's video kept unles
     CHECK(r.end == FetchEnd::kNoVideo);
     CHECK(r.video.empty());
     REQUIRE(r.candidates.size() == 1);
-    CHECK(r.candidates[0].problem == "the video it has");
+    CHECK(r.candidates[0].problem == "already the current video");
 }
 
 TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old video") {
@@ -409,7 +409,7 @@ TEST_CASE("without YouTube Music's word, only a strong hit is taken") {
     CHECK(r.message.find("couldn't") != std::string::npos);
     CHECK(r.message.find("the network is down") != std::string::npos);
     REQUIRE(r.candidates.size() == 1);
-    CHECK(r.candidates[0].not_official == "not known to be official: YouTube Music couldn't be asked");
+    CHECK(r.candidates[0].not_official == "may not be official (couldn't check YouTube Music)");
     // with no lookup set up, the same
     Fixture none;
     none.setup.results = f.setup.results;
@@ -434,7 +434,7 @@ TEST_CASE("with taking without asking off, the review's candidates say which are
     CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.mp4"));
     REQUIRE(Find(r, "officomv01"));
     CHECK(Find(r, "officomv01")->official);
-    CHECK(Find(r, "officomv01")->problem == "for you to choose");
+    CHECK(Find(r, "officomv01")->problem == "ready to choose");
     CHECK(Find(r, "lyric0001")->not_official == "lyric video");
     CHECK(Find(r, "cover0001")->not_official == "cover");
     // the official upload's first

@@ -43,15 +43,15 @@ TEST_CASE("the notices name the commit as the nightlies do, by its first 7 hex d
     CHECK(ShortCommit("abc12") == "abc12");
     CHECK(UpdatedNotice("abc1234def") == "Updated to abc1234");
     CHECK(BackNotice("def5678") == "Back on def5678");
-    CHECK(RecoveredNotice("1234567aaa") == "The last update didn't finish; band3 is back on 1234567");
+    CHECK(RecoveredNotice("1234567aaa") == "The last update didn't finish, so band3 went back to 1234567");
     // a build whose README.txt names no commit
-    CHECK(RecoveredNotice("") == "The last update didn't finish; band3 is back on the build it had before");
+    CHECK(RecoveredNotice("") == "The last update didn't finish, so band3 went back to the previous build");
 }
 
 TEST_CASE("an update band3 couldn't undo says what to do by hand") {
     CHECK(UnrecoveredNotice() ==
-          "An update was cut off and band3 couldn't put its files back. Unpack a nightly's zip over "
-          "band3's folder, delete update/swap.toml there, then start band3 again.");
+          "An update was interrupted and couldn't be undone. Unzip a nightly build over band3's folder, "
+          "delete update/swap.toml there, then start band3 again.");
 }
 
 TEST_CASE("only an executable under its own name updates itself") {

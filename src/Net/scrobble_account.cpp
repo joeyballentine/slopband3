@@ -91,7 +91,7 @@ void RunSignIn(uint64_t number, LastfmApp app, std::string api_url, bool open_br
         if (got == Outcome::kOk) {
             const std::string session = LastfmSessionKey(reply.body);
             if (session.empty()) {
-                fail("Last.fm's answer had no session in it");
+                fail("Last.fm didn't complete the sign-in. Try again.");
                 return;
             }
             Update(number, {.state = LastfmSignIn::State::kSignedIn, .session = session,
@@ -100,11 +100,11 @@ void RunSignIn(uint64_t number, LastfmApp app, std::string api_url, bool open_br
         }
         // not allowed yet, or Last.fm busy: ask again
         if (got != Outcome::kNotAuthorized && got != Outcome::kRetry) {
-            fail("Last.fm refused: " + Describe(reply, message));
+            fail("Last.fm rejected the sign-in: " + Describe(reply, message));
             return;
         }
     }
-    fail("Band3 wasn't allowed in time. Sign in again to try once more.");
+    fail("Sign-in timed out. Sign in again and allow access in your browser.");
 }
 
 void RunCheck(uint64_t number, std::string token, std::string api_url) {

@@ -104,9 +104,9 @@ TEST_CASE("after a GPU hang the notice suggests the emulated renderer, unless it
     c.kind = Kind::kGpuHang;
     c.renderer = "native";
     CHECK(Has(Notice(c), "with renderer = native"));
-    CHECK(Has(Notice(c), "setting renderer = emulated"));
+    CHECK(Has(Notice(c), "set renderer = emulated"));
     c.renderer = "both";
-    CHECK(Has(Notice(c), "setting renderer = emulated"));
+    CHECK(Has(Notice(c), "set renderer = emulated"));
     c.renderer = "emulated";
     CHECK_FALSE(Has(Notice(c), "renderer = emulated"));
 }

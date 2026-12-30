@@ -228,8 +228,8 @@ std::string Briefly(std::string_view error) {
     const size_t stop = error.find(". ");
     std::string out(error.substr(0, stop));
     if (out.starts_with("Sign in to confirm"))
-        out += " (yt-dlp needs your browser's cookies: add --cookies-from-browser and your "
-               "browser's name, firefox say, to More yt-dlp options)";
+        out += ". Add --cookies-from-browser and your browser's name (such as firefox) to More "
+               "yt-dlp options";
     return out;
 }
 
@@ -299,7 +299,7 @@ std::optional<std::string> YtDlp::Version(std::string& error) const {
              error, nullptr))
         return std::nullopt;
     if (version.empty()) {
-        error = "yt-dlp didn't say its version";
+        error = "couldn't read yt-dlp's version";
         return std::nullopt;
     }
     return version;
@@ -355,7 +355,7 @@ std::optional<std::filesystem::path> YtDlp::Download(
              error, cancel))
         return std::nullopt;
     if (!saved) {
-        error = "yt-dlp didn't say what it saved";
+        error = "couldn't find the file yt-dlp saved";
         return std::nullopt;
     }
     return std::filesystem::path(std::u8string(saved->begin(), saved->end()));

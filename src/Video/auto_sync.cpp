@@ -141,16 +141,14 @@ bool SongFromPackage(const std::filesystem::path& video, std::vector<float>& son
             SaveEnvelope(SongEnvelopePath(video), song, 0);
             return true;
         case SongAudioResult::kNotFound:
-            error = "its song isn't in band3's packages (or the game hasn't read them yet) or the "
-                    "game's archive: play it once with the video to sync it";
+            error = "couldn't find the song's audio. Play the song once with the video to sync it";
             return false;
         case SongAudioResult::kEncrypted:
-            error = "its song's audio is encrypted in a way band3 can't read: play it once with "
-                    "the video to sync it";
+            error = "the song's audio is encrypted. Play the song once with the video to sync it";
             return false;
         case SongAudioResult::kFailed:
-            error = "its song's audio couldn't be read (" + why +
-                    "): play it once with the video to sync it";
+            error = "couldn't read the song's audio (" + why +
+                    "). Play the song once with the video to sync it";
             return false;
     }
     return false;
@@ -181,12 +179,12 @@ std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<co
     // it played: one offset
     Match m = MatchSong(song_env, video_env);
     if (!m.result.found) {
-        error = "its sound and the song's don't overlap";
+        error = "the video's sound doesn't overlap the song's";
         return std::nullopt;
     }
     SaveResult(ResultPath(video), m.result);
     if (save_offset && m.result.confident && !WriteMatch(video, m)) {
-        error = "its .ini couldn't be written";
+        error = "couldn't write the video's .ini";
         return std::nullopt;
     }
     return m;

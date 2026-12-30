@@ -173,8 +173,8 @@ class Watcher {
                 notices::Post({
                     .key = "gpu clock",
                     .title = "GPU clock not set",
-                    .line = std::format("SteamOS didn't set the GPU to {} MHz, so its clock may vary. band3 "
-                                        "keeps trying.",
+                    .line = std::format("SteamOS didn't set the GPU to {} MHz, so its clock may "
+                                        "vary. Still trying...",
                                         want),
                 });
                 break;
@@ -229,12 +229,14 @@ class Watcher {
                     notices::Post({
                         .key = "gpu clock",
                         .title = std::format("GPU stuck at {:.0f} MHz", s.mhz),
-                        .line = deck ? std::format("Manual GPU Clock is {} MHz, but the GPU isn't following it, so "
-                                                   "the game will run slowly. Turn Manual GPU Clock off and on in "
-                                                   "Quick Access > Performance, or restart the Deck.",
+                        .line = deck ? std::format("The GPU isn't following the Manual GPU Clock "
+                                                   "of {} MHz, so the game will run slowly. Turn "
+                                                   "Manual GPU Clock off and on in Quick Access > "
+                                                   "Performance, or restart the Deck.",
                                                    s.min_mhz)
-                                     : std::format("The GPU's manual clock is {} MHz, but it runs at {:.0f}, so "
-                                                   "the game will run slowly. Set the clock again, or restart.",
+                                     : std::format("The GPU is set to {} MHz but running at "
+                                                   "{:.0f}, so the game will run slowly. Set the "
+                                                   "clock again, or restart.",
                                                    s.min_mhz, s.mhz),
                     });
                     break;
@@ -251,7 +253,8 @@ class Watcher {
                                     s.mhz);
                         notices::Post({.key = "gpu clock",
                                        .title = "GPU clock",
-                                       .line = "Manual GPU Clock is off: the GPU sets its own clock again."});
+                                       .line = "Manual GPU Clock is off. The GPU sets its own "
+                                               "clock again."});
                     }
                     break;
                 case Detector::Event::kNone:

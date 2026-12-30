@@ -62,12 +62,12 @@ std::string AllocFailure(std::string_view heap, uint64_t wanted, int64_t left, i
                          uint64_t largest, uint64_t free, uint64_t size) {
     std::string out = std::format("Out of memory: the game's {} heap", heap);
     if (size) out += std::format(" ({})", Bytes(size));
-    out += std::format(" has no room for {}: {} free in {}, the largest {}. The game crashes next",
+    out += std::format(" has no room for {}: {} free in {}, the largest {}. The game will crash",
                        Bytes(wanted), Bytes(free), Blocks(left + 1 + right), Bytes(largest));
     if (size >= uint64_t(kMaxHeapSize)) {
-        out += "; the heap is as big as a heap can be already";
+        out += ". The heap is already at its maximum size";
     } else if (const char* setting = Setting(heap)) {
-        out += std::format("; a bigger {} (Advanced, Memory) gives it more room", setting);
+        out += std::format(". To give it more room, raise {} (Advanced, Memory)", setting);
     }
     return out;
 }

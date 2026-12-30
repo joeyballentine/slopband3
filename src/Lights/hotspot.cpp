@@ -93,7 +93,7 @@ bool HasDnsmasq() {
 }
 
 constexpr std::string_view kNoNmcli =
-    "This system has no NetworkManager (nmcli), so band3 can't run a hotspot.";
+    "Can't run a hotspot: this system doesn't have NetworkManager (nmcli).";
 
 class Runner {
 public:
@@ -140,9 +140,10 @@ private:
         const Ran devices = Nmcli(DevicesArgs());
         if (devices.missing) return SetStatus(Problem(std::string(kNoNmcli)));
         const auto device = FindWifiDevice(devices.lines);
-        if (!device) return SetStatus(Problem("This Deck's Wi-Fi wasn't found."));
+        if (!device) return SetStatus(Problem("Couldn't find this Deck's Wi-Fi."));
         if (!device->available) {
-            return SetStatus(Problem("The Wi-Fi is off. Turn it on (airplane mode off) for the hotspot."));
+            return SetStatus(Problem("Wi-Fi is off. Turn it on (and airplane mode off) to use the "
+                                     "hotspot."));
         }
         const Addressing addressing = HasDnsmasq() ? Addressing::kDhcp : Addressing::kLinkLocal;
         Ran made = Nmcli(ModifyArgs(*wanted, addressing));
@@ -150,7 +151,7 @@ private:
             made = Nmcli(AddArgs(*wanted, device->name, addressing));
         }
         if (!made.ok) {
-            return SetStatus(Problem("NetworkManager wouldn't make the hotspot: " + ErrorText(made.lines)));
+            return SetStatus(Problem("Couldn't create the hotspot: " + ErrorText(made.lines)));
         }
         REXLOG_INFO("Hotspot: starting {} on {}", wanted->name, device->name);
         maybe_up_ = true;
@@ -158,7 +159,7 @@ private:
         if (!started.ok) {
             if (g.cancel) return;
             up_ = false;
-            return SetStatus(Problem("The hotspot didn't start: " + ErrorText(started.lines)));
+            return SetStatus(Problem("Couldn't start the hotspot: " + ErrorText(started.lines)));
         }
         const std::string address = FirstAddress(Nmcli(AddressArgs(device->name)).lines);
         REXLOG_INFO("Hotspot: {} is up, this Deck at {} ({})", wanted->name, address,
@@ -181,8 +182,8 @@ private:
         if (!active.ok || ListsConnection(active.lines)) return;
         up_ = false;
         maybe_up_ = false;
-        SetStatus(Problem("The hotspot stopped: the Wi-Fi joined another network, or was turned off. "
-                          "Turn Wi-Fi hotspot off, then on, to start it again."));
+        SetStatus(Problem("The hotspot stopped because the Wi-Fi was turned off or joined another "
+                          "network. Turn Wi-Fi hotspot off, then on, to start it again."));
     }
 
     bool Active() {
@@ -277,8 +278,8 @@ private:
             network_.reset();
             if (now - started_ >= kSteady) restarts_ = 0;
             if (++restarts_ > kMaxRestarts) {
-                return SetStatus(Problem("The hotspot stopped, and didn't start again. Turn Wi-Fi hotspot "
-                                         "off, then on, to try again."));
+                return SetStatus(Problem("The hotspot stopped and couldn't restart. Turn Wi-Fi "
+                                         "hotspot off, then on, to try again."));
             }
             REXLOG_WARN("Hotspot: Windows stopped it; starting it again");
             return StartNetwork();

@@ -54,12 +54,15 @@ std::string_view HubItemName(HubItem item) {
 std::string WhyNoInstall(const InstallFacts& facts) {
     // the first that fails: what's out of the player's hands, then what they
     // can fix, the folder last (Writable makes update/ to try it)
-    if (!facts.confirmed) return "GitHub couldn't confirm it's newer than this build, so it isn't installed from here.";
-    if (!facts.asset) return "GitHub lists no checksum for its download, so it isn't installed from here.";
-    if (!facts.may_install) return "This build is for processors without AVX2, and that one needs AVX2.";
-    if (!facts.named_right) return "band3 was renamed, so it can't update itself.";
-    if (!facts.only_instance) return "Another band3 is running from this folder.";
-    if (!facts.writable) return "band3's folder can't be written to, so it can't update itself.";
+    if (!facts.confirmed) return "Couldn't confirm this is newer than your build. Get it from the "
+                                 "release page.";
+    if (!facts.asset) return "Can't verify this download, so it can't be installed from here. Get "
+                             "it from the release page.";
+    if (!facts.may_install) return "The update needs a processor with AVX2, and this build is for "
+                                   "ones without it.";
+    if (!facts.named_right) return "Can't update because band3 was renamed.";
+    if (!facts.only_instance) return "Close the other band3 running from this folder first.";
+    if (!facts.writable) return "Can't update because band3's folder is read-only.";
     return "";
 }
 

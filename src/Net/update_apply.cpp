@@ -351,7 +351,7 @@ std::string RunMoves(const fs::path& root, std::vector<Move> moves, const State&
         if (made == i) PruneEmptyFolders(root, m.to);
         if (const std::string undo = Undo(root, moves, made, patient); !undo.empty()) {
             return error + ", and undoing the update failed too (" + undo +
-                   "). band3 tries again when it starts. Where each file is:\n" + WhereFilesAre(root, moves);
+                   "). Restart band3 to try again. Where each file is:\n" + WhereFilesAre(root, moves);
         }
         SyncFolder(root);
         fs::remove(next, ec);
@@ -364,8 +364,8 @@ std::string RunMoves(const fs::path& root, std::vector<Move> moves, const State&
     SyncFolder(PathIn(root, kUpdate));
     fs::remove(journal, ec);
     if (ec) {
-        return "the update was made, but " + std::string(kJournal) + " couldn't be deleted (" + ec.message() +
-               "), so band3 will undo it when it starts";
+        return "couldn't delete " + std::string(kJournal) + " (" + ec.message() +
+               "), so the update will be undone when band3 next starts";
     }
     fs::remove(progress_path, ec);
     fs::remove(PathIn(root, kStateBefore), ec);
@@ -524,7 +524,7 @@ Unpacked Unpack(const fs::path& root, std::string_view zip, std::string_view exp
         if (e.name == "band3/") continue;
         const bool folder = e.name.ends_with('/');
         const auto rel = SafeEntry(folder ? std::string_view(e.name).substr(0, e.name.size() - 1) : e.name);
-        if (!rel) return fail("the download has a file band3 won't unpack: " + e.name);
+        if (!rel) return fail("the download has a file with an unexpected path: " + e.name);
         items.push_back(Item{*rel, &e, folder});
     }
 
@@ -565,9 +565,9 @@ Unpacked Unpack(const fs::path& root, std::string_view zip, std::string_view exp
 
     if (files_txt) {
         auto list = ParseFileList(*files_txt);
-        if (!list) return fail("the download's files.txt names a file band3 won't install");
+        if (!list) return fail("the download's files.txt lists a file with an unexpected path");
         for (const std::string& f : *list) {
-            if (!seen.contains(f)) return fail("the download's files.txt names " + f + ", which it hasn't got");
+            if (!seen.contains(f)) return fail("the download is missing " + f + ", which its files.txt lists");
         }
         if (!Contains(*list, "files.txt")) list->push_back("files.txt");
         out.files = std::move(*list);
@@ -575,11 +575,11 @@ Unpacked Unpack(const fs::path& root, std::string_view zip, std::string_view exp
         out.files = std::move(extracted);
     }
 
-    if (!readme) return fail("the download has no README.txt to say which build it is");
+    if (!readme) return fail("the download has no README.txt");
     const auto commit = CommitOfReadme(*readme);
-    if (!commit) return fail("the download's README.txt doesn't say which build it is");
+    if (!commit) return fail("couldn't read the build from the download's README.txt");
     if (!SameCommit(*commit, expected_commit)) {
-        return fail("the download is of " + *commit + ", not " + std::string(expected_commit));
+        return fail("the download is build " + *commit + ", not " + std::string(expected_commit));
     }
     out.commit = *commit;
     return out;
@@ -749,7 +749,7 @@ std::string FinishDownload(const fs::path& root, const Asset& asset) {
         return why;
     };
     const uintmax_t size = fs::file_size(part, ec);
-    if (ec) return fail("the download isn't there: " + ec.message());
+    if (ec) return fail("couldn't find the download: " + ec.message());
     if (size != static_cast<uintmax_t>(asset.size)) {
         return fail("the download is " + std::to_string(size) + " bytes, not " + std::to_string(asset.size));
     }

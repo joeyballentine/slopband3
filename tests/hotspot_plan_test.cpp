@@ -41,7 +41,7 @@ TEST_CASE("a hotspot's name is 1 to 32 bytes, its password 8 to 63 printable cha
     CHECK_FALSE(ValidPassword("caf\xc3\xa9 rock"));
 
     CHECK(ConfigProblem({"band3", "rockband3"}).empty());
-    CHECK(ConfigProblem({"band3", ""}).find("Set a password") == 0);
+    CHECK(ConfigProblem({"band3", ""}).find("Enter a password") == 0);
     CHECK_FALSE(ConfigProblem({"band3", "short"}).empty());
     CHECK_FALSE(ConfigProblem({"", "rockband3"}).empty());
 }

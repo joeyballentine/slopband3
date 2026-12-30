@@ -58,7 +58,7 @@ std::string DeviceKindLabel(DeviceKind kind, std::string_view name,
     case DeviceKind::kPad:
         return instrument ? std::string("Xbox 360 ") + instrument : "Controller";
     case DeviceKind::kSynthetic:
-        return IsStandIn(kind, name) ? "Stand-in (presses nothing)" : "Keyboard and mouse";
+        return IsStandIn(kind, name) ? "Placeholder (no input)" : "Keyboard and mouse";
     case DeviceKind::kVirtual:
         return std::string("Virtual ") + (instrument ? instrument : "instrument") + " (debug)";
     case DeviceKind::kHidInstrument:
@@ -66,8 +66,8 @@ std::string DeviceKindLabel(DeviceKind kind, std::string_view name,
     case DeviceKind::kMidiDrums: return "MIDI drum kit";
     case DeviceKind::kMidiKeys: return "MIDI keyboard";
     case DeviceKind::kMidiGuitar: return "MIDI guitar (experimental)";
-    case DeviceKind::kSdlCopy: return "Dongle instrument as SDL sees it (unused)";
-    case DeviceKind::kStageKit: return "Stage Kit (lit from Settings > Lights, not a player)";
+    case DeviceKind::kSdlCopy: return "Duplicate of a USB dongle instrument (unused)";
+    case DeviceKind::kStageKit: return "Stage Kit (set up in Settings > Lights)";
     }
     return "Controller";
 }

@@ -33,13 +33,13 @@ std::string UpdatedNotice(std::string_view commit) { return "Updated to " + Shor
 std::string BackNotice(std::string_view commit) { return "Back on " + ShortCommit(commit); }
 
 std::string RecoveredNotice(std::string_view commit) {
-    return "The last update didn't finish; band3 is back on " +
-           (commit.empty() ? std::string("the build it had before") : ShortCommit(commit));
+    return "The last update didn't finish, so band3 went back to " +
+           (commit.empty() ? std::string("the previous build") : ShortCommit(commit));
 }
 
 std::string UnrecoveredNotice() {
-    return "An update was cut off and band3 couldn't put its files back. Unpack a nightly's zip over "
-           "band3's folder, delete update/swap.toml there, then start band3 again.";
+    return "An update was interrupted and couldn't be undone. Unzip a nightly build over band3's "
+           "folder, delete update/swap.toml there, then start band3 again.";
 }
 
 bool WriteNotice(const fs::path& root, std::string_view line) {

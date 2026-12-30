@@ -362,12 +362,12 @@ never anywhere else, and band3 keeps the datagram from the game.
 
 | Line | |
 |---|---|
-| `Port 9103: checked once you're online` | not checked yet: it is when you go online |
-| `Port 9103: opening it on the router...` | just online: band3 is asking the router to forward the port, and checks once it has (or 10 s on) |
+| `Port 9103: go online to check it` | not checked yet: it is when you go online |
+| `Port 9103: opening...` | just online: band3 is asking the router to forward the port, and checks once it has (or 10 s on) |
 | `Port 9103: checking...` | the server was asked; the datagram has 3 s to arrive |
 | `Port 9103: open` | it arrived: friends elsewhere can reach your game |
-| `Port 9103: closed` | it didn't. A banner says so too: "Friends can't reach you: UDP 9103 is closed. Forward it on your router." |
-| `Port 9103: this server can't check it` | the server isn't band3-rooms, or is an older one (RBEnhanced's has no check): band3 doesn't ask |
+| `Port 9103: closed` | it didn't. A banner says so too: "Friends can't connect. Forward UDP port 9103 on your router." |
+| `Port 9103: can't be checked on this server` | the server isn't band3-rooms, or is an older one (RBEnhanced's has no check): band3 doesn't ask |
 
 The log's `rooms:` lines say each check and its result (`rooms: UDP port 9103 is open: the
 server's datagram came in 41 ms`), and follow the connection: logging in, with the code and
@@ -393,7 +393,7 @@ public address, and what each join did.
 | `no game with code <code>` | no one is logged in with that code: check it with the host, whose game must be running with Rooms on | |
 | `join denied (reason <n>)` | the server turned the join away for a reason band3 doesn't know | |
 | `the server gave no address for <user>` | the server found the host but gave no address to reach them at | |
-| `go online first: the check is of the port the game plays on` | **CHECK PORT** before going online, or after leaving it | |
+| `go online first, then check the port` | **CHECK PORT** before going online, or after leaving it | |
 | `checked a moment ago: try again in <n> s` | **CHECK PORT** within 30 s of the last check, which the server would ignore | |
 
 ### Ask to Join

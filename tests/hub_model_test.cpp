@@ -95,14 +95,14 @@ TEST_CASE("Update now needs every fact; otherwise the hub says which fails") {
         return WhyNoInstall(facts);
     };
     CHECK(without(&InstallFacts::confirmed) ==
-          "GitHub couldn't confirm it's newer than this build, so it isn't installed from here.");
+          "Couldn't confirm this is newer than your build. Get it from the release page.");
     CHECK(without(&InstallFacts::asset) ==
-          "GitHub lists no checksum for its download, so it isn't installed from here.");
+          "Can't verify this download, so it can't be installed from here. Get it from the release page.");
     CHECK(without(&InstallFacts::may_install) ==
-          "This build is for processors without AVX2, and that one needs AVX2.");
-    CHECK(without(&InstallFacts::named_right) == "band3 was renamed, so it can't update itself.");
-    CHECK(without(&InstallFacts::only_instance) == "Another band3 is running from this folder.");
-    CHECK(without(&InstallFacts::writable) == "band3's folder can't be written to, so it can't update itself.");
+          "The update needs a processor with AVX2, and this build is for ones without it.");
+    CHECK(without(&InstallFacts::named_right) == "Can't update because band3 was renamed.");
+    CHECK(without(&InstallFacts::only_instance) == "Close the other band3 running from this folder first.");
+    CHECK(without(&InstallFacts::writable) == "Can't update because band3's folder is read-only.");
     // the first that fails: what's out of the player's hands, then what they
     // can fix, the folder last (trying it makes update/)
     InstallFacts two = all;

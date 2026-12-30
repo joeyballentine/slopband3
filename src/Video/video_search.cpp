@@ -371,7 +371,7 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
         s.note = "its title isn't the song's";
     } else if (artist_share < 0.5 && !artists) {
         s.score -= 0.2;
-        s.note = "nothing says it's " + song.artist + "'s";
+        s.note = "may not be by " + song.artist;
     }
     if (artists) s.score += kOwnChannelWeight;
     else if (video.verified) s.score += kVerifiedWeight;
@@ -468,7 +468,7 @@ std::optional<std::string> NotOfficialReason(const SongInfo& song, const ScoredC
     if (c.other_song) return "another song";
     // someone else's take ("fan made", "parody"...)
     if (c.penalized && !c.note.empty()) return c.note;
-    if (!lookup.ran) return "not known to be official: YouTube Music couldn't be asked";
+    if (!lookup.ran) return "may not be official (couldn't check YouTube Music)";
     return fault;
 }
 

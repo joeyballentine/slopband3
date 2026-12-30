@@ -46,19 +46,19 @@ TEST_CASE("an allocation failure in the main heap, as in the crash it explains")
     // Band 3 Deluxe's main heap
     CHECK(AllocFailure("main", 0xAB8A8, 342, 15, 293916, 2006388, 113000000) ==
           "Out of memory: the game's main heap (107.8 MB) has no room for 686 KB: "
-          "1.9 MB free in 358 blocks, the largest 287 KB. The game crashes next; "
-          "a bigger main_heap_size (Advanced, Memory) gives it more room");
+          "1.9 MB free in 358 blocks, the largest 287 KB. The game will crash. "
+          "To give it more room, raise main_heap_size (Advanced, Memory)");
 }
 
 TEST_CASE("the char heap's own setting, and none for other heaps") {
     // Heap::FreeBlockStats gives the largest block's index as -1 when it has none
     CHECK(AllocFailure("char", 4096, -1, 0, 0, 0, 32000000) ==
           "Out of memory: the game's char heap (30.5 MB) has no room for 4 KB: "
-          "0 bytes free in 0 blocks, the largest 0 bytes. The game crashes next; "
-          "a bigger char_heap_size (Advanced, Memory) gives it more room");
+          "0 bytes free in 0 blocks, the largest 0 bytes. The game will crash. "
+          "To give it more room, raise char_heap_size (Advanced, Memory)");
     CHECK(AllocFailure("fast", 4096, 1, 0, 1024, 2048, 0) ==
           "Out of memory: the game's fast heap has no room for 4 KB: "
-          "2 KB free in 2 blocks, the largest 1 KB. The game crashes next");
+          "2 KB free in 2 blocks, the largest 1 KB. The game will crash");
 }
 
 using band3::heap_report::HeapSize;
@@ -67,8 +67,8 @@ using band3::heap_report::kMaxHeapSize;
 TEST_CASE("no setting to raise when the heap is as big as a heap can be") {
     CHECK(AllocFailure("main", 4096, 0, 0, 1024, 1024, kMaxHeapSize) ==
           "Out of memory: the game's main heap (127.8 MB) has no room for 4 KB: "
-          "1 KB free in 1 block, the largest 1 KB. The game crashes next; the heap is "
-          "as big as a heap can be already");
+          "1 KB free in 1 block, the largest 1 KB. The game will crash. The heap is "
+          "already at its maximum size");
 }
 
 TEST_CASE("the main heap is as big as a heap can be unless it's set") {

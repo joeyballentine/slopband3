@@ -61,21 +61,21 @@ std::optional<std::string> Note(std::string_view section, const Found& found) {
         const int all = found.rb1_venues + found.rb2_venues;
         if (all == 0)
             return std::string(
-                "No Rock Band 1 or 2 venues are in the game folder, so Venues from and the imported "
-                "venue choices play Rock Band 3's own.");
+                "No Rock Band 1 or 2 venues in the game folder, so these settings use Rock Band "
+                "3's venues.");
         std::string s = std::format("In the game folder: {} Rock Band 1 and {} Rock Band 2 venues",
                                     found.rb1_venues, found.rb2_venues);
         s += found.theaters ? std::format(", {} of them theaters.", found.theaters) : ".";
-        if (found.rb1_venues == 0) s += " Venues from Rock Band 1 plays Rock Band 3's.";
-        if (found.rb2_venues == 0) s += " Venues from Rock Band 2 plays Rock Band 3's.";
+        if (found.rb1_venues == 0) s += " With Venues from set to Rock Band 1, you'll get Rock Band 3's.";
+        if (found.rb2_venues == 0) s += " With Venues from set to Rock Band 2, you'll get Rock Band 3's.";
         return s;
     }
     if (section == "Game movies") {
         if (found.rb1_movies == 2 && found.rb2_movies == 2) return std::nullopt;
         if (found.rb1_movies == 0 && found.rb2_movies == 0)
             return std::string(
-                "Rock Band 1 and 2's movies aren't in the game folder (videos\\rb1, videos\\rb2), so "
-                "these play the game's own.");
+                "Rock Band 1 and 2's movies aren't in the game folder (videos\\rb1, videos\\rb2), "
+                "so Rock Band 3's are used.");
         std::string s;
         if (found.rb2_movies < 2)
             s += found.rb2_movies ? "One of Rock Band 2's movies is missing (videos\\rb2). "
@@ -83,13 +83,12 @@ std::optional<std::string> Note(std::string_view section, const Found& found) {
         if (found.rb1_movies < 2)
             s += found.rb1_movies ? "One of Rock Band 1's movies is missing (videos\\rb1). "
                                   : "Rock Band 1's movies aren't in the game folder (videos\\rb1). ";
-        return s + "The game's own play in their place.";
+        return s + "Rock Band 3's are used instead.";
     }
     if (section == "Sounds") {
         if (found.classic_sounds) return std::nullopt;
         return std::string(
-            "The classic sounds aren't in the game folder (sfx\\classic), so Classic plays Rock "
-            "Band 3's.");
+            "The classic sounds aren't in the game folder (sfx\\classic), so Rock Band 3's are used.");
     }
     return std::nullopt;
 }

@@ -230,7 +230,7 @@ public:
     }
     std::vector<bool> rooms_checks;  // each check's drop
     std::string RoomsCheckPort(bool drop) override {
-        if (!rooms.game_socket_seen) return "go online first: the check is of the port the game plays on";
+        if (!rooms.game_socket_seen) return "go online first, then check the port";
         rooms_checks.push_back(drop);
         return {};
     }
@@ -1605,7 +1605,7 @@ TEST_CASE("rooms_join says why the game can't go online to join") {
     FakeGame game;
     game.rooms = LoggedInRooms();
     game.rooms.game_socket_seen = false;
-    game.rooms_join_refusal = "finish the song first: joins work from the menus";
+    game.rooms_join_refusal = "finish the song first, then join from the menus";
     const std::string reply = RunCommand("rooms_join HOST0001", game);
     CHECK_FALSE(Ok(reply));
     CHECK(Has(reply, "finish the song first"));
@@ -2300,7 +2300,7 @@ TEST_CASE("lan_join joins the first host with that name") {
     CHECK(Has(unknown, "no game named Nobody on the LAN"));
     CHECK(Has(RunCommand("lan_join", game), "usage: lan_join <name>"));
 
-    game.lan_join_refusal = "finish the song first: joins work from the menus";
+    game.lan_join_refusal = "finish the song first, then join from the menus";
     CHECK(Has(RunCommand("lan_join Host", game), "finish the song first"));
     CHECK(game.lan_joins.size() == 1);
 }

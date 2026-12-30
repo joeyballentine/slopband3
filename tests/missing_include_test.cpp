@@ -17,7 +17,7 @@ TEST_CASE("the message names the file, what includes it and the game data folder
 
 TEST_CASE("the message leaves out what it doesn't know") {
     const std::string text = Message("ui/x.dta", "", "");
-    CHECK(text.find("couldn't read ui/x.dta, so") != std::string::npos);
+    CHECK(text.find("couldn't read ui/x.dta.") != std::string::npos);
     CHECK(text.find("includes") == std::string::npos);
     CHECK(text.find("game data folder is missing") != std::string::npos);
     CHECK(Message("", "", "").find("couldn't read a data file") != std::string::npos);

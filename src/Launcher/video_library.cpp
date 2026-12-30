@@ -322,7 +322,7 @@ void VideoLibrary::SyncAll() {
             // its song's drive gone: none after it on that drive could be synced either
             if (const auto missing = video::MissingSongDrive(rex::path_to_utf8(video.stem()))) {
                 std::lock_guard lock(job->mutex);
-                job->progress.stopped_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
+                job->progress.stopped_why = "can't find the drive with the songs (" + *missing + "). Reconnect it or insert the SD card";
                 break;
             }
             std::string error;
@@ -377,7 +377,7 @@ std::optional<std::string> VideoLibrary::TakeSyncMessage() {
     if (!sync_->done) return std::nullopt;
     sync_taken_ = true;
     videos_read_ = {};
-    if (!sync_->result) return sync_->error.empty() ? std::string("Couldn't sync it") : sync_->error;
+    if (!sync_->result) return sync_->error.empty() ? std::string("Couldn't sync the video") : sync_->error;
     if (sync_->result->confident) {
         ApplyIfPlaying(sync_->video);
         return sync_->result->parts > 1
@@ -385,7 +385,7 @@ std::optional<std::string> VideoLibrary::TakeSyncMessage() {
                                  sync_->result->offset * 1000)
                    : std::format("Synced at {:+.0f} ms", sync_->result->offset * 1000);
     }
-    return std::format("Not sure: the best guess was {:+.0f} ms, not saved", sync_->result->offset * 1000);
+    return std::format("Not sure. The best guess was {:+.0f} ms (not saved)", sync_->result->offset * 1000);
 }
 
 void VideoLibrary::Delete(const Video& v, const std::string& song, bool no_video) {
@@ -397,7 +397,7 @@ void VideoLibrary::Delete(const Video& v, const std::string& song, bool no_video
     }
     if (!song.empty()) {
         if (no_video) {
-            video::MarkSongNoVideo(song, "Deleted by hand: no video for this song");
+            video::MarkSongNoVideo(song, "Set to no video");
         } else {
             video::ForgetSongVideoStatus(song);
         }

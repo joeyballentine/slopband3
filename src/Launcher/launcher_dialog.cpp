@@ -55,9 +55,10 @@ bool SwapLeftHalfDone(const std::filesystem::path& root) {
 
 // the box's lines for that
 std::vector<std::string> HalfDoneLines(std::string_view what) {
-    return {std::string(what) + " failed partway, and band3 couldn't put every file back. It tries again as it "
-                                "next starts; if that fails too, unpack a nightly's zip over band3's folder by hand.",
-            "The log lists every file and where it is now."};
+    return {std::string(what) + " failed partway, and some files couldn't be put back. Restart "
+                                "band3 to try again. If that fails too, unzip a nightly build "
+                                "over band3's folder.",
+            "See the log for where each file is now."};
 }
 
 }
@@ -253,9 +254,10 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
     const auto problem = ConfigFileProblem(host_.config_path);
     if (problem) {
         REXLOG_WARN("Launcher: {} couldn't be read: {}", rex::path_to_utf8(host_.config_path), *problem);
-        hub_->ShowBox(ui::Box{.title = "band3.toml couldn't be read",
+        hub_->ShowBox(ui::Box{.title = "Couldn't read band3.toml",
                               .lines = {*problem,
-                                        "Saving replaces it, and the old file is kept as band3.toml.bak."},
+                                        "If you save, it's replaced and the old file is kept as "
+                                        "band3.toml.bak."},
                               .options = {"OK"},
                               .cancel = 0});
     }
@@ -333,8 +335,8 @@ void LauncherDialog::UpdateNow() {
         const SaveResult saved = Save();
         if (!saved.ok) {
             hub_->ShowBox(ui::Box{.title = "Settings not saved",
-                                  .lines = {"band3.toml couldn't be saved: " + saved.error,
-                                            "Updating restarts band3, and your changes would be lost."},
+                                  .lines = {"Couldn't save band3.toml: " + saved.error,
+                                            "band3 will restart, and your changes will be lost."},
                                   .options = {"Update anyway", "Cancel"},
                                   .selected = 1,
                                   .cancel = 1,
@@ -358,7 +360,7 @@ void LauncherDialog::BeginUpdate(const update::Release& release) {
     ShowHub();
     hub_->ShowBox(ui::Box{.title = "Updating band3",
                           .lines = {ui::DownloadingLine(release.date, 0, release.asset->size),
-                                    "band3 restarts on this menu once it's installed."},
+                                    "band3 will restart when it's installed."},
                           .options = {"Cancel"},
                           .cancel = 0,
                           .chosen = [this, job](int) {
@@ -387,7 +389,7 @@ void LauncherDialog::PollUpdate() {
             ShowHub();
             hub_->ShowBox(ui::Box{.title = "Updating band3",
                                   .lines = {"Installing the " + job.release.date + " nightly",
-                                            "band3 restarts on this menu once it's done."}});
+                                            "band3 will restart when it's done."}});
         } else if (!job.installing && !job.cancel) {
             if (ui::Box* box = hub_->CurrentBox(); box && !box->lines.empty()) {
                 box->lines[0] = ui::DownloadingLine(job.release.date, job.received, job.total);
@@ -419,7 +421,7 @@ void LauncherDialog::PollUpdate() {
     hub_->ShowBox(ui::Box{.title = "Couldn't update",
                           .lines = half_done ? HalfDoneLines("The update")
                                              : std::vector<std::string>{ui::AsSentence(done->error),
-                                                                        done->installing ? "band3 is as it was."
+                                                                        done->installing ? "Nothing was changed."
                                                                                          : "Nothing was installed."},
                           .options = {"Open release page", "Close"},
                           .cancel = 1,
@@ -432,7 +434,7 @@ void LauncherDialog::ShowInstallBroken() {
     ShowHub();
     hub_->ShowBox(ui::Box{.title = "Can't play yet",
                           .lines = {update::UnrecoveredNotice(),
-                                    "The log lists every file of the update and where it is now."},
+                                    "See the log for where each file is now."},
                           .options = {"OK"},
                           .cancel = 0});
 }
@@ -440,9 +442,9 @@ void LauncherDialog::ShowInstallBroken() {
 void LauncherDialog::AskGoBack() {
     if (go_back_commit_.empty() || update_job_) return;
     std::vector<std::string> lines = {
-        "band3 puts back the build it had before its last update, then restarts on it. The build you "
-        "have now is kept, so you can switch back to it from here."};
-    if (model_.HasUnsavedChanges()) lines.push_back("Your settings are saved first.");
+        "This restores the build from before the last update and restarts band3. Your current "
+        "build is kept, so you can switch back to it here."};
+    if (model_.HasUnsavedChanges()) lines.push_back("Your settings will be saved first.");
     screen_->ShowBox(ui::Box{.title = "Go back to " + go_back_commit_ + "?",
                              .lines = std::move(lines),
                              .options = {"Go back", "Cancel"},
@@ -459,8 +461,8 @@ void LauncherDialog::GoBackNow() {
         const SaveResult saved = Save();
         if (!saved.ok) {
             screen_->ShowBox(ui::Box{.title = "Settings not saved",
-                                     .lines = {"band3.toml couldn't be saved: " + saved.error,
-                                               "Going back restarts band3, and your changes would be lost."},
+                                     .lines = {"Couldn't save band3.toml: " + saved.error,
+                                               "band3 will restart, and your changes will be lost."},
                                      .options = {"OK"},
                                      .cancel = 0});
             return;
@@ -482,7 +484,7 @@ void LauncherDialog::GoBackNow() {
         screen_->ShowBox(ui::Box{.title = "Couldn't go back",
                                  .lines = SwapLeftHalfDone(root)
                                               ? HalfDoneLines("Going back")
-                                              : std::vector<std::string>{ui::AsSentence(error), "band3 is as it was."},
+                                              : std::vector<std::string>{ui::AsSentence(error), "Nothing was changed."},
                                  .options = {"OK"},
                                  .cancel = 0});
         return;
@@ -501,7 +503,7 @@ void LauncherDialog::RestartInstalled(bool from_settings) {
     }
     REXLOG_ERROR("Launcher: couldn't restart band3 into the build installed");
     ui::Box box{.title = "Start band3 again",
-                .lines = {"The build is installed, but band3 couldn't restart itself. Quit, then start "
+                .lines = {"The build is installed, but band3 couldn't restart. Quit, then start "
                           "band3 again."},
                 .options = {"Quit"},
                 .cancel = 0,
@@ -520,8 +522,8 @@ void LauncherDialog::StartUpdateCheck(bool may_ask) {
     if (choice != "ask" || !may_ask) return;
     hub_->ShowBox(ui::Box{
         .title = "Check for updates?",
-        .lines = {"band3 can ask GitHub for a newer nightly each time the launcher opens, and "
-                  "offer Update now here when there is one. Nothing is downloaded until you pick it.",
+        .lines = {"Check GitHub for a newer nightly each time the launcher opens? Nothing is "
+                  "downloaded until you choose Update now.",
                   "You can change this in Settings > Game."},
         .options = {"Check for updates", "Don't check"},
         .cancel = 1,

@@ -414,12 +414,12 @@ std::string Manager::Rename(uint64_t xuid, std::string_view name) {
 
 std::string Manager::Delete(uint64_t xuid, std::string_view stamp) {
     std::lock_guard lock(mutex_);
-    if (xuid == kSdkXuid) return "The first profile always stays";
+    if (xuid == kSdkXuid) return "You can't delete the first profile";
     auto it = std::find_if(store_.profiles.begin(), store_.profiles.end(),
                            [&](const Profile& p) { return p.xuid == xuid; });
     if (it == store_.profiles.end()) return "There's no such profile";
     if (std::find(pads_.begin(), pads_.end(), xuid) != pads_.end()) {
-        return it->name + " is signed in; sign it out first";
+        return it->name + " is signed in. Sign it out first";
     }
     // off the list first: a list that can't be saved leaves everything as it was
     const Store before = store_;

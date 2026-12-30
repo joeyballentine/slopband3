@@ -124,7 +124,7 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     y += kBand;
     if (devices_.Listed() && entries_.empty()) {
         PaintText(dl, page.At(kRowsLeft + 20, y + 10), kPlain(text::kBody), color::kMuted,
-                  "No controllers found. Connect one, and it shows up here.");
+                  "No controllers found. Connect one to see it here.");
         y += kRowHeight;
     }
     for (int i = 0; i < int(entries_.size()); i++) {
@@ -198,9 +198,10 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         py += 16;
         for (const std::string& line :
              WrapText(kPlain(text::kBody),
-                      midi ? "Opens Settings at MIDI: a MIDI drum kit or keyboard, its port and pads."
-                           : "Opens Settings at Controllers: what gamepads and guitars play as, the "
-                             "sticks, and the delay per controller type.",
+                      midi ? "Set up a MIDI drum kit or keyboard, its port and pads. Opens "
+                             "Settings > MIDI."
+                           : "Choose what gamepads and guitars play as, and set up the sticks and "
+                             "the delay per controller type. Opens Settings > Controllers.",
                       Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);
             py += text::kBodyLine;
@@ -210,7 +211,7 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         PaintText(dl, page.At(px, py), kCaps(26), color::kText, e.name, Px(pw));
         py += 34;
         if (testing == e.id) {
-            PaintText(dl, page.At(px, py), kCaps(20), color::kInfo, "Testing - play it");
+            PaintText(dl, page.At(px, py), kCaps(20), color::kInfo, "Testing - try the controls");
         } else {
             PaintText(dl, page.At(px, py), kCaps(20), color::kMuted, e.kind_label + " - " + PlayerOf(e),
                       Px(pw));
@@ -219,26 +220,28 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         DrawRule(dl, page.At(px, py), page.At(px + pw, py + 4), skin_);
         py += 14;
         const char* what = testing == e.id
-                               ? (input_.Keyboard() ? "While it's tested its buttons only light the drawing. Press Esc, "
-                                                      "or its own Back button beside Start, to stop the test."
-                                                    : "While it's tested its buttons only light the drawing. Press its "
-                                                      "own Back button beside Start, or B on another controller, "
-                                                      "to stop the test. (On a guitar, B is the red fret.)")
-                           : e.testable ? "Select it to test it on its own: its frets, strum and whammy light up here, and its "
-                                          "buttons stop moving the menu until you press its own Back button, beside "
-                                          "Start."
-                                        : "It moves the menus itself, so it isn't tested on its own: what it "
-                                          "presses lights up here as you use it.";
+                               ? (input_.Keyboard() ? "Try each button to see it light up. To "
+                                                      "stop the test, press Esc or this "
+                                                      "controller's Back button (beside Start)."
+                                                    : "Try each button to see it light up. To "
+                                                      "stop the test, press this controller's "
+                                                      "Back button (beside Start), or B on "
+                                                      "another controller (red fret on a guitar).")
+                           : e.testable ? "Select it to test it. Its frets, strum and whammy will "
+                                          "light up here instead of moving the menu. To stop, "
+                                          "press its Back button (beside Start)."
+                                        : "Use it as normal to see its controls light up here. It "
+                                          "also moves the menus, so it can't be tested separately.";
         std::string about = what;
         if (testing != e.id && e.deck_aside) {
-            about += " The Deck's own controls are left out of the band while another controller is "
-                     "connected (Settings > Controllers), so the others take the players. They still "
-                     "move these menus.";
+            about += " The Deck's own controls can't join the band while another controller is "
+                     "connected (Settings > Controllers), but you can still use them in menus.";
         } else if (testing != e.id && e.left_out) {
-            about += " Left out of the band: it plays no part in the game, and the other controllers take "
-                     "the players. It still moves these menus. Press X to bring it back.";
+            about += " This controller is left out of the band, but you can still use it in "
+                     "menus. Press X to bring it back.";
         } else if (testing != e.id && e.can_leave_out) {
-            about += " Press X to leave it out of the band, as for a docked Steam Deck's own controls.";
+            about += " Press X to leave it out of the band, for example a docked Steam Deck's own "
+                     "controls.";
         }
         for (const std::string& line : WrapText(kPlain(text::kBody), about, Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);

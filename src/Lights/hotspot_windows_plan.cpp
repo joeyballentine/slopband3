@@ -46,16 +46,16 @@ std::string FailureText(StartFailure failure, std::string_view detail) {
     std::string out;
     switch (failure) {
     case StartFailure::kNoWifiDirect:
-        out = "This PC's Wi-Fi can't run a network of its own (it needs Wi-Fi Direct, which "
-              "casting to a wireless display also uses)";
+        out = "This PC's Wi-Fi can't create a hotspot (it doesn't support Wi-Fi Direct)";
         break;
     case StartFailure::kRadioOff:
-        return "The Wi-Fi is off, or this PC has none. Turn it on (airplane mode off) for the hotspot.";
+        return "Wi-Fi is off or not available on this PC. Turn it on (and airplane mode off) to "
+               "use the hotspot.";
     case StartFailure::kInUse:
-        return "The Wi-Fi is busy with another Wi-Fi Direct connection (casting to a screen, say). "
-               "End that, then turn Wi-Fi hotspot off and on.";
-    case StartFailure::kAborted: out = "The hotspot didn't start: Windows stopped it"; break;
-    case StartFailure::kTimedOut: return "The hotspot didn't start: Windows didn't say it was running.";
+        return "Another Wi-Fi Direct connection is in use, such as casting to a screen. End it, "
+               "then turn Wi-Fi hotspot off and on.";
+    case StartFailure::kAborted: out = "Couldn't start the hotspot: Windows stopped it"; break;
+    case StartFailure::kTimedOut: return "Couldn't start the hotspot: Windows didn't respond in time.";
     }
     if (!detail.empty()) out += ": " + std::string(detail);
     return out + ".";

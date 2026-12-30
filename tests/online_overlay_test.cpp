@@ -224,10 +224,10 @@ TEST_CASE("the LAN list's top line says whether others can join this game") {
         return LanShownLine(status, going_online);
     };
     CHECK(line(Unannounced::kOffline, true) == "Going online...");
-    CHECK(line(Unannounced::kOffline) == "Not shown to others until you're online");
-    CHECK(line(Unannounced::kSettingOff) == "Not shown to others: Show this game on the LAN is off");
+    CHECK(line(Unannounced::kOffline) == "Go online to let others on this network join");
+    CHECK(line(Unannounced::kSettingOff) == "To let others on this network join, turn on Show this game on the LAN");
     // the setting decides, going online or not
-    CHECK(line(Unannounced::kSettingOff, true) == "Not shown to others: Show this game on the LAN is off");
+    CHECK(line(Unannounced::kSettingOff, true) == "To let others on this network join, turn on Show this game on the LAN");
     CHECK(line(Unannounced::kJoinedOther) == "Not shown to others while you're in another band");
     CHECK(line(Unannounced::kInSong) == "Not shown to others during a song");
     CHECK(line(Unannounced::kBandFull) == "Not shown to others: your band is full");
@@ -246,7 +246,7 @@ TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     using band3::rooms::PortCheck;
     using band3::rooms::State;
     band3::rooms::Status s = Rooms(State::kLoggedIn);
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: checked once you're online");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: go online to check it");
     s.game_socket_seen = true;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
     s.port_check = PortCheck::kChecking;
@@ -258,7 +258,7 @@ TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     CHECK(RoomsPortLine(s, 9103) == "Port 9203: closed");
     s = Rooms(State::kLoggedIn);
     s.port_check = PortCheck::kUnsupported;
-    CHECK(RoomsPortLine(s, 9203) == "Port 9203: this server can't check it");
+    CHECK(RoomsPortLine(s, 9203) == "Port 9203: can't be checked on this server");
     // not logged in: nothing to say
     CHECK(RoomsPortLine(Rooms(State::kConnecting), 9103).empty());
 }
@@ -269,15 +269,15 @@ TEST_CASE("the Rooms menu's port line says the check waits for the router to ope
     band3::rooms::Status s = Rooms(State::kLoggedIn);
     s.game_socket_seen = true;
     s.port_opening = true;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening...");
     // an earlier check's answer is old news until the port's open again
     s.port_check = PortCheck::kClosed;
     s.port_check_port = 9103;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening...");
     s.port_check = PortCheck::kChecking;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: checking...");
     s.port_check = PortCheck::kUnsupported;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: this server can't check it");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: can't be checked on this server");
     s.port_check = PortCheck::kNotChecked;
     s.port_opening = false;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
@@ -298,7 +298,7 @@ TEST_CASE("each port check that finds the port closed is a banner") {
     r.Update(s, q, t0 + 4s);
     const auto shown = q.Showing(t0 + 4s);
     REQUIRE(shown.size() == 1);
-    CHECK(shown[0].line == "Friends can't reach you: UDP 9103 is closed. Forward it on your router.");
+    CHECK(shown[0].line == "Friends can't connect. Forward UDP port 9103 on your router.");
     CHECK(shown[0].error);
     // the same result again is no news; another check's is
     r.Update(s, q, t0 + 5s);
@@ -348,7 +348,7 @@ TEST_CASE("the Rooms menu's footer names the server and warns of another port") 
     using band3::rooms::State;
     CHECK(RoomsFooter(Rooms(State::kLoggedIn), 9103) == "rooms.example, logged in");
     CHECK(RoomsFooter(Rooms(State::kDisconnected), 9203) ==
-          "rooms.example, disconnected. liveless_port is 9203, but joins by code come to 9103");
+          "rooms.example, disconnected. To let friends join by code, change liveless_port from 9203 to 9103");
 }
 
 TEST_CASE("Discord's notices become one banner, each the next step") {
@@ -432,7 +432,7 @@ TEST_CASE("a Rooms join's steps and errors become banners") {
     CHECK(shown[0].error);
     CHECK(shown[0].line == "no game with code NOPE0000");
     // a join that couldn't be asked for at all
-    r.Asked("HOST0001", "finish the song first: joins work from the menus", q, t0 + 20s);
+    r.Asked("HOST0001", "finish the song first, then join from the menus", q, t0 + 20s);
     CHECK(q.Showing(t0 + 20s)[0].error);
 }
 

@@ -64,7 +64,7 @@ Bytes CheckSession::Received(const uint8_t* data, size_t size, Clock::time_point
     }
     if (!Over() && reader_.Broken()) {
         result_.state = ServerCheck::State::kFailed;
-        result_.error = result_.server + " answered, but not as a Rooms server";
+        result_.error = result_.server + " isn't a Rooms server";
     }
     return out;
 }
@@ -77,8 +77,7 @@ void CheckSession::Handle(const Frame& frame, Clock::time_point now, Bytes& out)
         Time(now - at_);
         if (!hello->allowed) {
             result_.state = ServerCheck::State::kFailed;
-            result_.error = result_.server + " answered, but turns this band3 away (its operator allows only "
-                                             "some versions)";
+            result_.error = result_.server + " doesn't accept this version of band3";
             return;
         }
         step_ = Step::kInfo;
@@ -114,7 +113,7 @@ Bytes CheckSession::Tick(Clock::time_point now) {
     case Step::kHello:
         if (now - at_ >= kAnswerWait) {
             result_.state = ServerCheck::State::kFailed;
-            result_.error = result_.server + " took the connection, but never answered band3's hello";
+            result_.error = result_.server + " accepted the connection but didn't respond";
         }
         break;
     case Step::kInfo:
@@ -139,7 +138,7 @@ void CheckSession::Closed() {
     if (Over()) return;
     if (step_ == Step::kHello) {
         result_.state = ServerCheck::State::kFailed;
-        result_.error = result_.server + " closed the connection without answering";
+        result_.error = result_.server + " closed the connection without responding";
         return;
     }
     Finish();
@@ -171,10 +170,10 @@ ServerCheck RunServerCheck(const std::string& server, const std::string& version
         session.Failed(std::move(error));
         return session.result();
     };
-    if (server.empty()) return fail("Type the Rooms server's address in first");
+    if (server.empty()) return fail("Enter the Rooms server's address first");
     const auto endpoint = online::ParseEndpoint(server, kPort);
-    if (!endpoint) return fail("'" + server + "' isn't an address (host or host:port)");
-    if (!StartWinsock()) return fail("Winsock didn't start");
+    if (!endpoint) return fail("'" + server + "' isn't a valid address. Enter host or host:port");
+    if (!StartWinsock()) return fail("Couldn't start Windows networking");
     const std::vector<uint32_t> found = net::ResolveIPv4(endpoint->host);
     if (found.empty()) return fail("No IPv4 address for " + endpoint->host + ": check the name");
     const std::string address = Ipv4Text(found.front()) + ":" + std::to_string(endpoint->port);
@@ -283,8 +282,8 @@ std::string ServerCheckDetail(const ServerCheck& check) {
         text += " is band3-rooms " + (check.version.empty() ? std::string("(no version given)")
                                                              : VersionText(check.version)) + ".";
     } else {
-        text += " answered as a Rooms server, without saying its version: band3-rooms before 0.3.0, or "
-                "another Rooms server.";
+        text += " is a Rooms server that didn't report a version (band3-rooms before 0.3.0, or "
+                "another server).";
     }
     text += " Ping " + MsText(check.ping_ms);
     if (check.round_trips > 1) {

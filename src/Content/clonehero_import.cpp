@@ -207,7 +207,7 @@ void RunOnce(const fs::path& user_data, const std::vector<fs::path>& folders) {
                     .key = "clonehero songs",
                     .title = "Clone Hero and YARG songs",
                     .line = std::to_string(n) + (n == 1 ? " song" : " songs") +
-                            " found. Settings > Content Import asks before downloading what converts them.",
+                            " found. To add them to the game, go to Settings > Content Import.",
                 });
             }
             return;

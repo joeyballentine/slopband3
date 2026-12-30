@@ -181,9 +181,9 @@ std::string RequestSetAside(const fs::path& file) {
     fs::path done = file, request = file;
     done += kSetAsideSuffix;
     request += kSetAsideRequestSuffix;
-    if (fs::exists(done, ec)) return Utf8(done) + " is there already: put it back or move it first";
+    if (fs::exists(done, ec)) return Utf8(done) + " already exists. Put it back or move it first";
     std::ofstream marker(request, std::ios::binary | std::ios::trunc);
-    if (!marker) return "couldn't write " + Utf8(request);
+    if (!marker) return "Couldn't write " + Utf8(request);
     return {};
 }
 
@@ -235,15 +235,15 @@ std::string PutBack(const SetAsideFile& set_aside) {
     if (set_aside.next_launch) {
         from += kSetAsideRequestSuffix;
         fs::remove(from, ec);  // gone already is as good
-        if (ec) return "couldn't take back " + Utf8(from) + ": " + ec.message();
+        if (ec) return "Couldn't undo setting aside " + Utf8(from) + ": " + ec.message();
         return {};
     }
     from += kSetAsideSuffix;
     if (fs::exists(set_aside.file, ec)) {
-        return Utf8(set_aside.file) + " is there again: move it before putting this one back";
+        return Utf8(set_aside.file) + " already exists. Move it before putting this one back";
     }
     fs::rename(from, set_aside.file, ec);
-    if (ec) return "couldn't put back " + Utf8(set_aside.file) + ": " + ec.message();
+    if (ec) return "Couldn't put back " + Utf8(set_aside.file) + ": " + ec.message();
     return {};
 }
 

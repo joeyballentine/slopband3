@@ -390,7 +390,7 @@ public:
 #ifdef _WIN32
         WSADATA wsa;
         if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-            SetProblem("Couldn't start Windows' networking, so no wireless Stage Kits.");
+            SetProblem("Can't use wireless Stage Kits: couldn't start Windows networking.");
             return;
         }
 #endif
@@ -452,7 +452,7 @@ private:
         next_bind_ = now + kDiscoveryInterval;
         socket_t s = OpenUdp();
         if (s == kNoSocket) {
-            SetProblem("Couldn't open a network socket for the wireless Stage Kits.");
+            SetProblem("Can't use wireless Stage Kits: couldn't open a network socket.");
             return;
         }
         sockaddr_in local{};
@@ -468,8 +468,8 @@ private:
                             kTelemetryPort, error);
                 bind_warned_ = true;
             }
-            SetProblem("Port 21071 is in use, so wireless Stage Kits can't be found. Is the RB3E "
-                       "Dashboard running?");
+            SetProblem("Can't find wireless Stage Kits: port 21071 is in use. Close the RB3E "
+                       "Dashboard if it's running.");
             return;
         }
         telemetry_ = s;

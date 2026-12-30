@@ -77,20 +77,18 @@ std::string WrongDriverMessage(const WrongDriverInstrument& instrument) {
     std::snprintf(ids, sizeof(ids), "%04X:%04X", instrument.ids.vendor, instrument.ids.product);
     std::string message = instrument.name + " (" + ids + ") is plugged in, but ";
     if (instrument.service.empty()) {
-        return message + "Windows has no driver for it, so band3 can't read it. band3 reads it "
-                         "through Windows' own HID driver or Zadig's WinUSB: in Device Manager, "
-                         "uninstall the device, then unplug it and plug it back in.";
+        return message + "Windows has no driver for it. In Device Manager, uninstall the device, "
+                         "then unplug it and plug it back in.";
     }
     if (const auto zadig = ZadigDriverLabel(instrument.service)) {
         return message + "it uses Zadig's " + std::string(*zadig) +
-               " driver, which band3 can't read. In Zadig, pick the device, choose WinUSB and "
-               "click Replace Driver: band3 reads WinUSB, and RPCS3's USB passthrough works "
-               "with it too.";
+               " driver, which isn't supported. In Zadig, pick the device, choose WinUSB and "
+               "click Replace Driver. RPCS3's USB passthrough works "
+               "with WinUSB too.";
     }
     return message + "it uses the " + instrument.service +
-           " driver, so band3 can't read it. band3 reads it through Windows' own HID driver or "
-           "Zadig's WinUSB: in Device Manager, uninstall the device with \"Delete the driver "
-           "software for this device\" ticked, then unplug it and plug it back in.";
+           " driver, which isn't supported. In Device Manager, uninstall the device with \"Delete "
+           "the driver software for this device\" ticked, then unplug it and plug it back in.";
 }
 
 }

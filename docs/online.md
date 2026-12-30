@@ -128,7 +128,7 @@ public address, and the Rooms menu's bottom line says what came of it:
 - `Port 9103: open`: friends elsewhere can reach your game.
 - `Port 9103: closed`: they can't, and a banner says so too. See
   [Port mapping](#port-mapping), then pick **CHECK PORT** to check again (at most every 30 s).
-- `Port 9103: this server can't check it`: the server isn't band3-rooms, or is an older one
+- `Port 9103: can't be checked on this server`: the server isn't band3-rooms, or is an older one
   (RBEnhanced's has no check).
 
 Through a band3-rooms on your own network, the check always says open, whatever the router

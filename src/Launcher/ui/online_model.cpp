@@ -128,8 +128,8 @@ std::string RoomsFooter(const rooms::Status& status, int liveless_port) {
     if (!status.server.empty()) footer = status.server + ", ";
     footer += StateWords(status.state);
     if (liveless_port != kRoomsPort) {
-        footer += ". liveless_port is " + std::to_string(liveless_port) +
-                  ", but joins by code come to 9103";
+        footer += ". To let friends join by code, change liveless_port from " + std::to_string(liveless_port) +
+                  " to 9103";
     }
     return footer;
 }
@@ -141,17 +141,17 @@ std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
     // just online: the check waits for the router to open the port
     if (status.port_opening && status.port_check != rooms::PortCheck::kChecking &&
         status.port_check != rooms::PortCheck::kUnsupported) {
-        return label + "opening it on the router...";
+        return label + "opening...";
     }
     switch (status.port_check) {
         case rooms::PortCheck::kNotChecked:
             // a server that checks says so as it logs the game in
-            if (!status.game_socket_seen) return label + "checked once you're online";
+            if (!status.game_socket_seen) return label + "go online to check it";
             return label + "not checked yet";
         case rooms::PortCheck::kChecking: return label + "checking...";
         case rooms::PortCheck::kOpen: return label + "open";
         case rooms::PortCheck::kClosed: return label + "closed";
-        case rooms::PortCheck::kUnsupported: return label + "this server can't check it";
+        case rooms::PortCheck::kUnsupported: return label + "can't be checked on this server";
     }
     return {};
 }
@@ -181,8 +181,8 @@ std::string LanShownLine(const lan::Status& status, bool going_online) {
         case lan::Unannounced::kNone:
         case lan::Unannounced::kOffline:
             // the next second's check announces it, or says why not
-            return going_online ? "Going online..." : "Not shown to others until you're online";
-        case lan::Unannounced::kSettingOff: return "Not shown to others: Show this game on the LAN is off";
+            return going_online ? "Going online..." : "Go online to let others on this network join";
+        case lan::Unannounced::kSettingOff: return "To let others on this network join, turn on Show this game on the LAN";
         case lan::Unannounced::kJoinedOther: return "Not shown to others while you're in another band";
         case lan::Unannounced::kInSong: return "Not shown to others during a song";
         case lan::Unannounced::kBandFull: return "Not shown to others: your band is full";
@@ -254,8 +254,8 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
     if (status.port_check == rooms::PortCheck::kClosed && port_check_ != rooms::PortCheck::kClosed) {
         banners.Show({.key = "rooms_port",
                       .title = "Rooms",
-                      .line = "Friends can't reach you: UDP " + std::to_string(status.port_check_port) +
-                              " is closed. Forward it on your router.",
+                      .line = "Friends can't connect. Forward UDP port " + std::to_string(status.port_check_port) +
+                              " on your router.",
                       .error = true},
                      now);
     }

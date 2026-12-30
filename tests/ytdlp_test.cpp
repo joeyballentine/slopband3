@@ -178,11 +178,11 @@ TEST_CASE("yt-dlp's errors are cut to their first sentence, with what to do for 
           "unable to download video data: HTTP Error 403: Forbidden");
     const std::string age = Briefly(
         "Sign in to confirm your age. This video may be inappropriate. Use --cookies-from-browser");
-    CHECK(age.starts_with("Sign in to confirm your age (yt-dlp needs your browser's cookies"));
+    CHECK(age.starts_with("Sign in to confirm your age. Add --cookies-from-browser"));
     std::string error;
     YtDlp yt(kFake, {});
     CHECK_FALSE(yt.Info("https://x/agegate", error));
-    CHECK(error.starts_with("Sign in to confirm your age ("));
+    CHECK(error.starts_with("Sign in to confirm your age. Add"));
 }
 
 TEST_CASE("yt-dlp is told to use any JavaScript runtime, where it takes the option") {

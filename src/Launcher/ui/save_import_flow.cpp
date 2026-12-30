@@ -60,7 +60,7 @@ void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64
     if (list.size() == 1) {
         box.options = {verb, "Cancel"};
     } else {
-        box.lines.push_back("Which profile's save does it replace?");
+        box.lines.push_back("Which profile's save do you want to replace?");
         for (size_t i = 0; i < list.size(); i++) {
             box.options.push_back("Into " + list[i].name);
             if (list[i].xuid == selected) box.selected = int(i);
@@ -72,10 +72,10 @@ void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64
 
 std::string SaveImportFlow::ImportAbout() const {
     std::string about =
-        "Brings your Rock Band 3 progress over from an Xbox 360. Copy the save to a USB stick on the "
-        "360 (Settings > System > Storage), copy it to this PC with Horizon, Velocity or FATXplorer, "
-        "then pick the package named band3, or the save.dat inside it. It replaces your save at the "
-        "next start, and your current save is backed up first.";
+        "Import your Rock Band 3 progress from an Xbox 360. On the 360, copy the save to a USB "
+        "stick (Settings > System > Storage). Copy it to this PC with Horizon, Velocity or "
+        "FATXplorer, then pick the package named band3, or the save.dat inside it. Your save is "
+        "replaced at the next start, and the current one is backed up first.";
     if (pending_) {
         about += "\n\nWaiting: " + pending_->source;
         if (pending_->xuid && host_.profiles) {
@@ -84,14 +84,14 @@ std::string SaveImportFlow::ImportAbout() const {
         }
         about += ".";
     }
-    if (pending_ && !problem_.empty()) about += " The last start couldn't apply it: " + problem_;
+    if (pending_ && !problem_.empty()) about += " Couldn't apply it at the last start: " + problem_;
     return about;
 }
 
 std::string SaveImportFlow::RestoreAbout() const {
-    return "Every save an import or restore replaced, kept in " +
+    return "Restore a save that was replaced by an import or restore. Backups are kept in " +
            rex::path_to_utf8(folder_ / "save_backups") +
-           ". Pick one to put it back at the next start; the save it replaces is backed up too.";
+           ". The save you pick is restored at the next start, and the current one is backed up first.";
 }
 
 void SaveImportFlow::Import() {
@@ -103,10 +103,10 @@ void SaveImportFlow::Import() {
     Box box;
     if (problem_.empty()) {
         box.title = "An import is waiting";
-        box.lines = {pending_->source + " replaces your save at the next start."};
+        box.lines = {pending_->source + " will replace your save at the next start."};
     } else {
-        box.title = "The import didn't apply";
-        box.lines = {problem_, "It's still waiting: band3 tries again at the next start."};
+        box.title = "Couldn't apply the import";
+        box.lines = {problem_, "Restart band3 to try again."};
     }
     box.options = {"Pick another file", "Cancel the import", "Back"};
     box.cancel = 2;
@@ -116,7 +116,7 @@ void SaveImportFlow::Import() {
             si::CancelPending(folder_);
             REXLOG_INFO("Save import: cancelled");
             Reload();
-            if (host_.note) host_.note("Import cancelled: your save stays as it is", true);
+            if (host_.note) host_.note("Import cancelled. Your save wasn't changed", true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));
@@ -148,9 +148,9 @@ void SaveImportFlow::Confirm(const si::Inspection& inspection, const std::filesy
     // the box's choice runs later, and a std::function copies what it holds
     auto save = std::make_shared<std::vector<uint8_t>>(inspection.save);
     Box box{.title = "Import Xbox 360 save",
-            .lines = {what, "It replaces a save the next time the game starts. The save it replaces "
-                            "is backed up first."}};
-    if (pending_) box.lines.push_back("It takes the place of the import already waiting.");
+            .lines = {what, "This will replace a save the next time the game starts. The replaced "
+                            "save is backed up first."}};
+    if (pending_) box.lines.push_back("The import already waiting will be cancelled.");
     AddProfileOptions(box, "Import", profiles::kSdkXuid);
     const std::vector<profiles::Profile> list = Profiles();
     box.chosen = [this, save, source, list](int choice) {
@@ -182,9 +182,9 @@ void SaveImportFlow::Restore() {
 void SaveImportFlow::ConfirmRestore(const si::Backup& backup) {
     Box box{.title = "Restore this save?",
             .lines = {"The save from " + When(backup.stamp) +
-                      " replaces a save the next time the game starts. The save it replaces is "
+                      " will replace a save the next time the game starts. The replaced save is "
                       "backed up first."}};
-    if (pending_) box.lines.push_back("It takes the place of the import waiting.");
+    if (pending_) box.lines.push_back("The import already waiting will be cancelled.");
     AddProfileOptions(box, "Restore", backup.xuid ? backup.xuid : profiles::kSdkXuid);
     const std::vector<profiles::Profile> list = Profiles();
     box.chosen = [this, backup, list](int choice) {
@@ -200,7 +200,7 @@ void SaveImportFlow::StageAndTell(std::string error, const std::string& what) {
     if (!error.empty()) {
         REXLOG_WARN("Save import: couldn't stage {}: {}", what, error);
         if (host_.show_box) {
-            host_.show_box(Box{.title = "Couldn't import it", .lines = {error}, .options = {"OK"}, .cancel = 0});
+            host_.show_box(Box{.title = "Couldn't import the save", .lines = {error}, .options = {"OK"}, .cancel = 0});
         }
         return;
     }
@@ -208,14 +208,14 @@ void SaveImportFlow::StageAndTell(std::string error, const std::string& what) {
     if (!host_.show_box) return;
     if (!host_.restart) {
         host_.show_box(Box{.title = "Ready",
-                           .lines = {"It's put in place of your save when you press Play."},
+                           .lines = {"Press Play to start with this save."},
                            .options = {"OK"},
                            .cancel = 0});
         return;
     }
-    host_.show_box(Box{.title = "Restart to load it",
-                       .lines = {"Rock Band 3 has your current save loaded, so this applies when band3 "
-                                 "starts again."},
+    host_.show_box(Box{.title = "Restart to finish",
+                       .lines = {"The game is using your current save. Restart band3 to load the "
+                                 "new one."},
                        .options = {"Restart band3 now", "Later, at the next start"},
                        .cancel = 1,
                        .chosen =

@@ -212,14 +212,14 @@ void DrawHex(const std::vector<uint8_t>& bytes) {
 
 void DrawConnectedInstruments() {
     if (!REXCVAR_GET(hid_instruments)) {
-        ImGui::TextWrapped("PlayStation, Wii and Xbox One Rock Band instruments are read when "
-                           "the hid_instruments setting is on (Escape > Settings > "
-                           "Advanced, Other consoles' instruments). It takes a restart.");
+        ImGui::TextWrapped("To use PlayStation, Wii and Xbox One Rock Band instruments, turn on "
+                           "Other consoles' instruments in Settings > Advanced, then restart "
+                           "band3.");
         return;
     }
     if (!HidInstrumentsActive()) {
-        ImGui::TextWrapped("hid_instruments is on but the HID reader isn't running: restart if "
-                           "it was just turned on, otherwise the log says why it didn't start.");
+        ImGui::TextWrapped("The instrument reader isn't running. If you just turned it on, "
+                           "restart band3. Otherwise, check the log.");
         return;
     }
 
@@ -232,9 +232,8 @@ void DrawConnectedInstruments() {
 
     const auto statuses = HidInstrumentStatuses();
     if (statuses.empty()) {
-        ImGui::TextWrapped("No instruments found. Plug in a dongle, or connect an Xbox One "
-                           "instrument; it shows up within a second or so. Xbox One "
-                           "instruments need GameInput 3 (the log says if it's missing).");
+        ImGui::TextWrapped("No instruments found. Plug in a dongle or connect an Xbox One "
+                           "instrument to see it here. Xbox One instruments need GameInput 3.");
     }
     for (const auto& status : statuses) {
         char header[160];
@@ -263,21 +262,21 @@ void DrawConnectedInstruments() {
     ImGui::Separator();
     const std::string message = LastHidCaptureMessage();
     if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
-    ImGui::TextWrapped("A capture records the raw reports while you play whatever misbehaves, "
-                       "into the logs folder next to the executable. Send it along with what "
-                       "went wrong.");
+    ImGui::TextWrapped("Record the raw input while you play whatever isn't working. The capture "
+                       "is saved to the logs folder next to band3's executable. Send it in with a "
+                       "description of the problem.");
 }
 
 void DrawMidiDrums() {
     if (!REXCVAR_GET(midi_drums)) {
-        ImGui::TextWrapped("MIDI drum kits are read when the midi_drums setting is on (Escape > "
-                           "Settings > MIDI, MIDI drum kit). It takes a restart.");
+        ImGui::TextWrapped("To use a MIDI drum kit, turn on MIDI drum kit in Settings > MIDI, "
+                           "then restart band3.");
         return;
     }
     const MidiDrumsStatus status = GetMidiDrumsStatus();
     if (!status.running) {
-        ImGui::TextWrapped("midi_drums is on but MIDI input isn't running: restart if it was "
-                           "just turned on, otherwise the log says why it didn't start.");
+        ImGui::TextWrapped("MIDI input isn't running. If you just turned it on, restart band3. "
+                           "Otherwise, check the log.");
         return;
     }
 
@@ -320,20 +319,20 @@ void DrawMidiDrums() {
         }
         ImGui::EndTable();
     }
-    ImGui::TextWrapped("To change what a note plays, set midi_drums_notes (Escape > Settings), e.g. "
-                       "44=Kick,40=Snare. It takes a restart.");
+    ImGui::TextWrapped("To change what a note plays, set midi_drums_notes in Settings, e.g. "
+                       "44=Kick,40=Snare, then restart band3.");
 }
 
 void DrawMidiKeys() {
     if (!REXCVAR_GET(midi_keys)) {
-        ImGui::TextWrapped("MIDI keyboards are read when the midi_keys setting is on (Escape > "
-                           "Settings > MIDI, MIDI keyboard). It takes a restart.");
+        ImGui::TextWrapped("To use a MIDI keyboard, turn on MIDI keyboard in Settings > MIDI, "
+                           "then restart band3.");
         return;
     }
     const MidiKeysStatus status = GetMidiKeysStatus();
     if (!status.running) {
-        ImGui::TextWrapped("midi_keys is on but MIDI input isn't running: restart if it was "
-                           "just turned on, otherwise the log says why it didn't start.");
+        ImGui::TextWrapped("MIDI input isn't running. If you just turned it on, restart band3. "
+                           "Otherwise, check the log.");
         return;
     }
 
@@ -383,21 +382,20 @@ void DrawMidiKeys() {
         }
         ImGui::EndTable();
     }
-    ImGui::TextWrapped("To set the lowest C, press your keyboard's lowest C, read its note here "
-                       "and set midi_keys_base_note to it (Escape > Settings > MIDI, "
-                       "Lowest C). It takes at once.");
+    ImGui::TextWrapped("To set the lowest C, press your keyboard's lowest C, read its note here, "
+                       "then set Lowest C to it in Settings > MIDI. Applies right away.");
 }
 
 void DrawMidiGuitar() {
     if (!REXCVAR_GET(midi_guitar)) {
-        ImGui::TextWrapped("MIDI guitars (experimental) are read when the midi_guitar setting is on "
-                           "(Escape > Settings > MIDI, MIDI guitar). It takes a restart.");
+        ImGui::TextWrapped("To use a MIDI guitar (experimental), turn on MIDI guitar in Settings "
+                           "> MIDI, then restart band3.");
         return;
     }
     const MidiGuitarStatus status = GetMidiGuitarStatus();
     if (!status.running) {
-        ImGui::TextWrapped("midi_guitar is on but MIDI input isn't running: restart if it was "
-                           "just turned on, otherwise the log says why it didn't start.");
+        ImGui::TextWrapped("MIDI input isn't running. If you just turned it on, restart band3. "
+                           "Otherwise, check the log.");
         return;
     }
 
@@ -411,7 +409,7 @@ void DrawMidiGuitar() {
         if (!status.pedal_port.empty()) {
             ImGui::Text("Pedal from %s", status.pedal_port.c_str());
         } else {
-            ImGui::Text("Waiting for the pedal's %s (another band3 MIDI device may hold it)",
+            ImGui::Text("Waiting for the pedal's %s (another MIDI setting may be using it)",
                         pedal.c_str());
         }
     }
@@ -421,11 +419,10 @@ void DrawMidiGuitar() {
 
     ImGui::Separator();
     if (status.bad_channels) {
-        ImGui::TextWrapped("midi_guitar_channels isn't six channels, so the default (6 5 4 3 2 1) "
-                           "plays.");
+        ImGui::TextWrapped("midi_guitar_channels needs six channels. Using the default (6 5 4 3 2 1).");
     }
     if (status.bad_tuning) {
-        ImGui::TextWrapped("midi_guitar_tuning isn't six notes, so standard tuning plays.");
+        ImGui::TextWrapped("midi_guitar_tuning needs six notes. Using standard tuning.");
     }
     ImGui::Text("Now: %s", status.mode == midi_guitar::Mode::kPlaying
                                ? "in a song, every string plays"
@@ -489,8 +486,8 @@ void DrawMidiGuitar() {
         ImGui::EndTable();
     }
     ImGui::TextWrapped("Set the pickup to mono mode, one channel per string. If notes land on the "
-                       "wrong strings, set midi_guitar_channels; if frets are off, "
-                       "midi_guitar_tuning (Escape > Settings > MIDI). Both take at once.");
+                       "wrong strings, change midi_guitar_channels. If frets are off, change "
+                       "midi_guitar_tuning. Both are in Settings > MIDI and apply right away.");
 }
 
 // the JoypadTypes whose pro data RB3 reads (UsbMidiGuitar::Poll and
@@ -501,13 +498,12 @@ bool GameReadsProData(uint32_t game_type) {
 
 void DrawProInstruments() {
     if (!ProPadsPolled()) {
-        ImGui::TextWrapped("The game hasn't polled its controllers yet; this fills in once it's "
-                           "running.");
+        ImGui::TextWrapped("Waiting for the game to start...");
         return;
     }
-    ImGui::TextWrapped("RB3 reads Pro Keys and Pro Guitar from 16 bytes per player, which band3 "
-                       "writes for keytars and pro guitars. The game only reads them for a "
-                       "player it sees as one of those, so check that column first.");
+    ImGui::TextWrapped("These are the 16 bytes per player that carry Pro Keys and Pro Guitar. The "
+                       "game only reads them for a player it sees as a keytar or pro guitar, so "
+                       "check that column first.");
 
     const auto pads = ProPadStatuses();
     if (ImGui::BeginTable("pro", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
@@ -557,20 +553,20 @@ void DrawProInstruments() {
         ImGui::EndTable();
     }
     ImGui::TextWrapped("Bytes 0-9 are the instrument's triggers and sticks. If the game sees the "
-                       "right type and the keys or frets are still wrong, send these bytes "
-                       "along with what you pressed.");
+                       "right type but the keys or frets are wrong, report these bytes and what "
+                       "you pressed.");
 }
 
 void DrawUsbMics() {
     if (!REXCVAR_GET(usb_mics)) {
-        ImGui::TextWrapped("Microphones are used when the usb_mics setting is on (Escape > "
-                           "Settings > Audio, PC microphones). It takes a restart.");
+        ImGui::TextWrapped("To use microphones, turn on PC microphones in Settings > Audio, then "
+                           "restart band3.");
         return;
     }
     const audio::UsbMicStatus status = audio::GetUsbMicStatus();
     if (!status.running) {
-        ImGui::TextWrapped("usb_mics is on but recording isn't running: restart if it was just "
-                           "turned on, otherwise the log says why it didn't start.");
+        ImGui::TextWrapped("Microphone recording isn't running. If you just turned it on, restart "
+                           "band3. Otherwise, check the log.");
         return;
     }
     if (status.test_tone > 0) {
@@ -631,19 +627,16 @@ void DrawUsbMics() {
         ImGui::TextUnformatted("(none found)");
     }
     for (const auto& device : status.devices) ImGui::BulletText("%s", device.c_str());
-    ImGui::TextWrapped("The game starts a thread for each slot along with its audio. Waiting "
-                       "means the game hasn't set the slot up yet, which should happen by the "
-                       "time vocals are picked; audio fed then climbs while a song plays. "
-                       "Gain is the game's mic gain applied to the audio: 0 dB in normal "
-                       "play, lower during tambourine sections.");
+    ImGui::TextWrapped("Waiting: the game hasn't set up the slot yet. It should by the time you "
+                       "pick vocals. Audio fed counts up during a song. Gain is the game's mic "
+                       "gain: 0 dB in normal play, lower during tambourine sections.");
 }
 
 void DrawMicMapping() {
     ImGui::SeparatorText("Which mic each player sings through");
     const audio::MicMapping mapping = audio::GetMicMapping();
     if (!mapping.seen) {
-        ImGui::TextWrapped("The game hasn't assigned its mics yet. It does when a mic connects "
-                           "or disconnects, or players join.");
+        ImGui::TextWrapped("No mics assigned yet. Connect a mic or join the band.");
         return;
     }
     ImGui::Text("Mics the game has:");
@@ -681,8 +674,8 @@ void DrawMicMapping() {
         }
         ImGui::EndTable();
     }
-    ImGui::TextWrapped("These are the game's mic IDs. A mic that is connected and fed but held "
-                       "by no player is one the game has but gives to nobody.");
+    ImGui::TextWrapped("These are the game's mic IDs. If a mic is connected and fed but isn't "
+                       "listed for a player, nobody is assigned to it.");
 }
 
 void DrawMicrophones() {
@@ -692,15 +685,13 @@ void DrawMicrophones() {
 
 void DrawLag() {
     if (!ProPadsPolled()) {
-        ImGui::TextWrapped("The game hasn't polled its controllers yet; this fills in once it's "
-                           "running.");
+        ImGui::TextWrapped("Waiting for the game to start...");
         return;
     }
-    ImGui::TextWrapped("The extra lag, in ms, RB3 builds in for each player's controller type, "
-                       "on top of calibration. band3's instruments reach the game as Xbox ones, "
-                       "so they get the Xbox hardware's numbers unless joypad_lag (Escape > "
-                       "Settings > Controllers, Delay per controller type) changes them, by the type number shown "
-                       "here. The game sets these at startup.");
+    ImGui::TextWrapped("The extra lag, in ms, that the game adds for each player's controller "
+                       "type on top of calibration. band3's instruments use the Xbox values. To "
+                       "change them by the type number shown here, set Delay per controller type "
+                       "in Settings > Controllers, then restart band3.");
 
     const auto pads = ProPadStatuses();
     bool overridden = false;
@@ -853,8 +844,8 @@ void InstrumentLabDialog::DrawVirtualInstrument(InstrumentInputs& in) {
         }
         ImGui::EndCombo();
     }
-    ImGui::TextDisabled("Changing the instrument or player unplugs it for a moment.");
-    if (!connected) ImGui::TextDisabled("Not connected; tick Connected to plug it in.");
+    ImGui::TextDisabled("Changing the instrument or player disconnects it briefly.");
+    if (!connected) ImGui::TextDisabled("Not connected. Select Connected to plug it in.");
 
     ImGui::Separator();
     const NavInputs nav = DrawNav();

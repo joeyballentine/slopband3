@@ -129,7 +129,7 @@ std::string Queue::CleanName(std::string_view name, size_t max) {
 
 std::string Queue::Join(std::string_view name, const std::string& token, const std::string& client, int& id) {
     const std::string clean = CleanName(name);
-    if (clean.empty()) return "Type a name first";
+    if (clean.empty()) return "Enter a name first";
     for (const Guest& g : guests_) {
         if (Lower(g.name) == Lower(clean)) return "Someone is already called " + g.name + ". Try another name";
     }
@@ -149,7 +149,7 @@ std::string Queue::Rename(int guest, std::string_view name) {
     Guest* g = Find(guest);
     if (!g) return "No such guest";
     const std::string clean = CleanName(name);
-    if (clean.empty()) return "Type a name first";
+    if (clean.empty()) return "Enter a name first";
     for (const Guest& other : guests_) {
         if (other.id != guest && Lower(other.name) == Lower(clean)) {
             return "Someone is already called " + other.name + ". Try another name";
@@ -230,19 +230,19 @@ std::string Queue::Add(int by, const Song& song, const std::vector<Part>& parts,
     if (song.shortname.empty()) return "No such song";
     if (entries_.size() >= kMaxEntries) return "The queue is full";
     if (!host) {
-        if (!rules.open) return "The host has closed the queue for now";
-        if (FindSong(song.shortname)) return "That song is already in the queue. Sign up for it there";
+        if (!rules.open) return "The host has closed the queue";
+        if (FindSong(song.shortname)) return "That song is already in the queue";
         if (!rules.repeats) {
             const auto played = [&](const Entry& e) { return e.song.shortname == song.shortname; };
             if ((current_ && played(*current_)) || std::ranges::any_of(history_, played)) {
-                return "That song has been played already";
+                return "That song has already been played";
             }
         }
         if (rules.max_requests > 0) {
             const auto waiting = std::ranges::count_if(entries_, [&](const Entry& e) { return e.by == by; });
             if (waiting >= rules.max_requests) {
                 return "You have " + std::to_string(waiting) + (waiting == 1 ? " song" : " songs") +
-                       " waiting already. Ask for another once one has played";
+                       " in the queue. Add another after one plays";
             }
         }
     }
@@ -271,14 +271,14 @@ std::string Queue::Add(int by, const Song& song, const std::vector<Part>& parts,
 
 std::string Queue::Remove(int entry, int guest, bool host) {
     const Entry* e = Get(entry);
-    if (!e) return "That song isn't in the queue any more";
-    if (!host && e->by != guest) return "Only whoever asked for it, or the host, can take it out";
+    if (!e) return "That song is no longer in the queue";
+    if (!host && e->by != guest) return "Only the host or whoever added it can remove it";
     for (const Slot& s : e->slots) {
-        if (s.guest != 0 && s.guest != guest) Note(s.guest, e->song.title + " was taken out of the queue");
+        if (s.guest != 0 && s.guest != guest) Note(s.guest, e->song.title + " was removed from the queue");
     }
     if (host && e->by != 0 && e->by != guest &&
         std::ranges::none_of(e->slots, [&](const Slot& s) { return s.guest == e->by; })) {
-        Note(e->by, e->song.title + " was taken out of the queue");
+        Note(e->by, e->song.title + " was removed from the queue");
     }
     std::erase(pinned_, entry);
     std::erase_if(entries_, [&](const Entry& x) { return x.id == entry; });
@@ -345,12 +345,12 @@ void Queue::SetDifficulty(int guest, Part part, int difficulty) {
 std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     Entry* e = Mutable(entry);
     const Guest* g = Find(guest);
-    if (!e) return "That song isn't in the queue any more";
+    if (!e) return "That song is no longer in the queue";
     if (!g) return "No such guest";
     if (!(e->song.parts & Bit(part))) return e->song.title + " has no " + std::string(Spoken(part)) + " part";
     if (!host) {
-        if (!rules.open) return "The host has closed the queue for now";
-        if (!(rules.parts & Bit(part))) return "There's no " + std::string(Spoken(part)) + " to play tonight";
+        if (!rules.open) return "The host has closed the queue";
+        if (!(rules.parts & Bit(part))) return "The host has turned off " + std::string(Spoken(part));
     }
     Slot& slot = e->At(part);
     if (slot.guest == guest) {
@@ -376,13 +376,13 @@ std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     if (from) after.At(*from) = {};
     after.At(part) = {guest, host};
     if (PlayersOn(after) > rules.max_players) {
-        return "The band is full: the game takes " + std::to_string(rules.max_players) + " at once";
+        return "The band is full. Up to " + std::to_string(rules.max_players) + " can play at once";
     }
     if (slot.guest) {
         Release(*e, part,
                 host ? "The host gave " + std::string(Spoken(part)) + " on " + e->song.title + " to " + g->name
                      : g->name + " took " + std::string(Spoken(part)) + " on " + e->song.title +
-                           ", as you're on it for a song before that");
+                           " because you already have it on an earlier song");
     }
     if (from) e->At(*from) = {};
     e->At(part) = {guest, host, g->difficulty[static_cast<size_t>(part)]};
@@ -392,10 +392,10 @@ std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
 
 std::string Queue::Leave(int entry, Part part, int guest, bool host) {
     Entry* e = Mutable(entry);
-    if (!e) return "That song isn't in the queue any more";
+    if (!e) return "That song is no longer in the queue";
     Slot& slot = e->At(part);
     if (!slot.guest) return {};
-    if (!host && slot.guest != guest) return "That's someone else's";
+    if (!host && slot.guest != guest) return "Someone else has that spot";
     Release(*e, part,
             host ? "The host took you off " + std::string(Spoken(part)) + " on " + e->song.title : std::string());
     Touch();
@@ -430,7 +430,7 @@ std::vector<int> Queue::Order() const {
 }
 
 std::string Queue::Move(int entry, int to) {
-    if (!Get(entry)) return "That song isn't in the queue any more";
+    if (!Get(entry)) return "That song is no longer in the queue";
     std::vector<int> order = Order();
     std::erase(order, entry);
     const size_t at = static_cast<size_t>(std::clamp<int>(to, 0, static_cast<int>(order.size())));
@@ -458,7 +458,7 @@ void Queue::Clear() {
 
 std::string Queue::Begin(int entry, int64_t now) {
     const Entry* found = Get(entry);
-    if (!found) return "That song isn't in the queue any more";
+    if (!found) return "That song is no longer in the queue";
     Entry e = *found;
     Finish();
     std::erase(pinned_, entry);
@@ -510,7 +510,7 @@ std::string Queue::PlayAgain(int entry) {
     if (entries_.size() >= kMaxEntries) return "The queue is full";
     if (current_ && current_->id == entry) Finish();
     const auto it = std::ranges::find(history_, entry, &Entry::id);
-    if (it == history_.end()) return "That song isn't in the history any more";
+    if (it == history_.end()) return "That song is no longer in the played list";
     Entry e = *it;
     history_.erase(it);
     e.played_at = 0;

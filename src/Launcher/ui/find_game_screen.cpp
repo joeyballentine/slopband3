@@ -110,10 +110,11 @@ std::vector<FindGameScreen::Item> FindGameScreen::Items() const {
     out.push_back({Item::kBand, done ? "Found on this PC" : "Searching this PC..."});
     for (const fs::path& path : found) out.push_back({Item::kFound, Shown(path), path, true});
     if (done && found.empty() && !disc_images.empty()) {
-        out.push_back({Item::kNote, "Only disc images, which have to be extracted first:"});
+        out.push_back({Item::kNote, "Only disc images found. Extract one first:"});
         for (const fs::path& path : disc_images) out.push_back({Item::kDiscImage, Shown(path), path});
     } else if (done && found.empty()) {
-        out.push_back({Item::kNote, "None found: open the drive the game's files are on, or choose a folder in a window"});
+        out.push_back({Item::kNote, "No copies found. Open the drive the game's files are on, or "
+                                    "choose a folder in a window"});
     }
     out.push_back({Item::kBand, "Browse"});
     for (size_t i = 0; i < roots_.size(); i++) {
@@ -136,7 +137,7 @@ void FindGameScreen::Activate(const Item& item) {
         }
         break;
     case Item::kDrive: Open(item.path); break;
-    case Item::kDiscImage: problem_ = "band3 can't open a disc image as it is: extract it first."; break;
+    case Item::kDiscImage: problem_ = "Extract this disc image first."; break;
     case Item::kUp: {
         const fs::path parent = folder_->parent_path();
         // a drive's root is its own parent: back to the top
@@ -188,7 +189,7 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     if (!search_) Show();
     if (const auto answer = picker_.Take()) {
         if (!answer->error.empty()) {
-            problem_ = "The folder window didn't open: " + answer->error;
+            problem_ = "Couldn't open the folder window: " + answer->error;
         } else if (answer->folder) {
             const fs::path folder(std::u8string(answer->folder->begin(), answer->folder->end()));
             const GameDataCheck check = CheckGameData(folder);
@@ -321,33 +322,33 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         heading("Rock Band 3 found");
         para(Shown(current->path), color::kMuted);
         py += 10;
-        para("Select it to use this folder. band3 remembers it and checks it again each time it starts.", body);
+        para("Select this to use the folder.", body);
     } else if (current && current->kind == Item::kUp) {
         heading("Up a level");
-        para("Back to the folder this one is in.", body);
+        para("Go back to the folder this one is in.", body);
     } else if (current && current->kind == Item::kDiscImage) {
         heading("Disc image");
         para(Shown(current->path), color::kMuted);
         py += 10;
-        para("band3 can't play an .iso as it is. Extract its files to a folder with extract-xiso, then copy "
-             "Title Update 5's files, or Rock Band 3 Deluxe's, into that folder, replacing the ones there.",
+        para("This .iso has to be extracted first. Extract its files to a folder with "
+             "extract-xiso, then copy the files from Title Update 5 or Rock Band 3 Deluxe into "
+             "that folder, replacing the ones there.",
              body);
         py += 8;
-        para("Then come back and open that folder: it says Game found.", color::kMuted);
+        para("Then come back here and open that folder.", color::kMuted);
     } else if (current && current->kind == Item::kChoose) {
         heading("Choose a folder");
-        para("Opens the system's folder window, to pick the game's folder with the mouse and keyboard.", body);
+        para("Pick the game's folder in a system window, with the mouse and keyboard.", body);
     } else if (current) {
         heading(current->label);
-        para("Open folders until one says Game found.", body);
+        para("Open folders until you see Game found.", body);
         py += 8;
-        para("Rock Band 3 isn't in this folder itself. The game's folder holds default.xex and a folder named "
-             "gen.",
+        para("Look for a folder with default.xex and a folder named gen in it.",
              color::kMuted);
     } else {
         heading("Find Rock Band 3");
-        para("band3 plays your own copy of Rock Band 3: the files extracted from your Xbox 360 disc image (.iso), "
-             "with Title Update 5 or Rock Band 3 Deluxe copied over them.",
+        para("You need your own copy of Rock Band 3: the files extracted from your Xbox 360 disc "
+             "image (.iso), with Title Update 5 or Rock Band 3 Deluxe copied over them.",
              body);
     }
     if (!problem_.empty()) {

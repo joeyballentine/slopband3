@@ -191,8 +191,8 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         float ty = y + 28;
         for (const std::string& line :
              WrapText(kPlain(text::kBody),
-                      "In game, press Escape or hold both stick clicks for a second for the pause "
-                      "menu and these settings.",
+                      "During the game, press Escape, or press both sticks and hold for a second, to "
+                      "open the pause menu and settings.",
                       Px(600))) {
             PaintText(dl, page.At(108, ty), kPlain(text::kBody), IM_COL32(195, 199, 210, 255), line);
             ty += text::kBodyLine;
@@ -267,9 +267,10 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         y += 18;
         for (const std::string& l :
              WrapText(kPlain(text::kBody),
-                      nothing ? "band3 plays your own copy of Rock Band 3: the files extracted from your Xbox "
-                                "360 disc image (.iso), with Title Update 5 or Rock Band 3 Deluxe copied over "
-                                "them. Find Rock Band 3 looks for it, then lets you browse."
+                      nothing ? "You need your own copy of Rock Band 3: the files extracted from "
+                                "your Xbox 360 disc image (.iso), with Title Update 5 or Rock "
+                                "Band 3 Deluxe copied over them. Choose Find Rock Band 3 to look "
+                                "for it on this PC."
                               : DescribeProblem(problem),
                       Px(width))) {
             PaintText(dl, at(x, y), kPlain(text::kBody), color::kBody, l);
@@ -277,7 +278,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         }
         y += 12;
         PaintText(dl, at(x, y + 7), key, color::kText, "Looked in");
-        const char* none = wrong_xex ? "Can't run it" : "No game here";
+        const char* none = wrong_xex ? "Not supported" : "No game here";
         const float vw = TextWidth(key, none);
         PaintText(dl, ImVec2(at(x + width, 0).x - vw, at(0, y + 7).y), key, color::kBad, none);
         dl->AddCircleFilled(ImVec2(at(x + width, 0).x - vw - Px(12), at(0, y + 18).y), Px(5), color::kBad);

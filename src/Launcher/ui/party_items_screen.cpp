@@ -17,10 +17,10 @@ const char* Items(size_t count) { return count == 1 ? "item" : "items"; }
 
 // when a change to the item shows, for the panel
 std::string_view WhenItShows(std::string_view where) {
-    if (where == "Main menu") return "A change shows at once.";
-    if (where == "Play Now") return "A change shows the next time Play Now's choices open.";
-    if (where == "Song pause") return "A change shows the next time a player opens the pause menu.";
-    return "A change shows the next time a player opens their Start menu.";
+    if (where == "Main menu") return "Applies right away.";
+    if (where == "Play Now") return "Applies the next time you open Play Now.";
+    if (where == "Song pause") return "Applies the next time a player opens the pause menu.";
+    return "Applies the next time a player opens their Start menu.";
 }
 
 }
@@ -60,7 +60,7 @@ std::vector<PartyItemsScreen::Row> PartyItemsScreen::Rows() const {
         out.push_back(std::move(band));
         for (Row& r : items) out.push_back(std::move(r));
     }
-    out.push_back({Row::kDefaults, "Back to the default list"});
+    out.push_back({Row::kDefaults, "Reset to default"});
     return out;
 }
 
@@ -74,10 +74,10 @@ void PartyItemsScreen::Activate(const Row& row) {
         break;
     case Row::kDefaults: {
         const size_t count = party::SplitList(party::kDefaultList).size();
-        ShowBox(Box{.title = "Back to the default list?",
-                    .lines = {std::format("Party mode hides the {} {} it hides at first, and no others.", count,
+        ShowBox(Box{.title = "Reset the list?",
+                    .lines = {std::format("Party mode will hide only the {} default {}.", count,
                                           Items(count))},
-                    .options = {"Put it back", "Cancel"},
+                    .options = {"Reset", "Cancel"},
                     .selected = 1,
                     .cancel = 1,
                     .chosen = [this](int choice) {
@@ -322,12 +322,12 @@ void PartyItemsScreen::DrawPanel(ImDrawList* dl, const Page& page, const Row* ro
     case Row::kSwitch:
         heading("Party mode");
         rule();
-        para("For a party or an event, where guests play with instruments and you have the keyboard: hides the "
-             "menu items listed below as Hidden, so nobody wanders off into career, the game's options or "
-             "quitting.",
+        para("Hide the menu items marked Hidden below, so guests can't quit, change the game's "
+             "options or wander into career mode. Use it for parties and events where you have "
+             "the keyboard.",
              color::kBody);
-        para("Escape on the keyboard still opens the pause menu, your way back in to turn it off. Off shows "
-             "everything again and keeps the list for next time.",
+        para("To turn it off, press Escape on the keyboard to open the pause menu. Your list is "
+             "kept for next time.",
              color::kMuted);
         break;
     case Row::kItem: {
@@ -346,10 +346,10 @@ void PartyItemsScreen::DrawPanel(ImDrawList* dl, const Page& page, const Row* ro
         break;
     }
     case Row::kDefaults:
-        heading("Back to the default list");
+        heading("Reset to default");
         rule();
-        para("Hides what party mode hides at first: Career, Training, Play a Show, the Music Store, Options, "
-             "Quit and PC Menu.",
+        para("Hide only the default items: Career, Training, Play a Show, the Music Store, "
+             "Options, Quit and PC Menu.",
              color::kBody);
         break;
     case Row::kBand: break;

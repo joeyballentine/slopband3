@@ -152,7 +152,7 @@ State_& TheState() {
 
 std::string Describe(const web::Reply& reply) {
     if (!reply.error.empty()) return reply.error;
-    return "it answered " + std::to_string(reply.status);
+    return "error " + std::to_string(reply.status);
 }
 
 // settings to band3.toml, and into the cvars, as the thread changes them; the
@@ -268,7 +268,7 @@ void Dropped() {
     SaveSettings({{"requests_token", ""}});
     std::lock_guard lock(state.mutex);
     state.dropped = true;
-    state.last_error = "The bot doesn't know this game any more (unpaired in Discord?). Pair again.";
+    state.last_error = "This game is no longer paired with the bot. Pair again.";
 }
 
 // a call that got an answer: the bot's there
@@ -440,9 +440,9 @@ void PairingStep() {
             REXLOG_INFO("Song requests: type /pair {} in Discord to pair with {}", p.code, p.bot.name);
         } else {
             p.state = Status::Pairing::kFailed;
-            p.error = reply.status == 429 ? "This game already has codes waiting at the bot. Try again in a few minutes."
-                      : reply.status == 200 ? "The bot's answer wasn't one band3 can read."
-                                            : "Couldn't ask the bot for a code: " + Describe(reply);
+            p.error = reply.status == 429 ? "Too many codes requested. Try again in a few minutes."
+                      : reply.status == 200 ? "Couldn't read the bot's reply."
+                                            : "Couldn't get a code from the bot: " + Describe(reply);
             REXLOG_WARN("Song requests: pairing with {} failed: {}", p.bot.name, p.error);
         }
         return;
@@ -488,7 +488,7 @@ void PairingStep() {
         p.state = Status::Pairing::kExpired;
     } else {
         p.state = Status::Pairing::kFailed;
-        p.error = "The bot's answer to the pairing: " + finish.error;
+        p.error = "Couldn't pair: " + finish.error;
     }
     REXLOG_WARN("Song requests: pairing with {} didn't finish ({})", p.bot.name, PairingName(p.state));
 }
@@ -781,8 +781,8 @@ void PollOnce() {
         const auto parsed = reply.status == 200 ? ParsePoll(reply.body) : std::nullopt;
         if (!parsed) {
             std::lock_guard lock(state.mutex);
-            state.last_error = reply.status == 200 ? "The bot's answer wasn't one band3 can read."
-                                                   : "The bot answered " + std::to_string(reply.status) + ".";
+            state.last_error = reply.status == 200 ? "Couldn't read the bot's reply."
+                                                   : "The bot returned error " + std::to_string(reply.status) + ".";
             REXLOG_WARN("Song requests: asking for requests: {}", state.last_error);
             return;
         }
@@ -966,7 +966,7 @@ void Look(int seconds) {
 std::string Pair(std::string_view bot_id, std::string_view url) {
     auto& state = TheState();
     std::lock_guard lock(state.mutex);
-    if (!state.running) return "Song requests haven't started";
+    if (!state.running) return "Song requests aren't running";
     Bot bot;
     if (const auto it = state.bots.find(std::string(bot_id)); !bot_id.empty() && it != state.bots.end()) {
         bot = it->second.bot;
@@ -975,7 +975,7 @@ std::string Pair(std::string_view bot_id, std::string_view url) {
         bot.url = NormalizeServer(url);
         bot.name = bot.url;
     } else {
-        return bot_id.empty() ? "Not a bot address: http://host:port" : "That bot hasn't answered";
+        return bot_id.empty() ? "Enter the bot's address as http://host:port" : "Can't find that bot";
     }
     state.pairing = Pairing{};
     state.pairing.bot = bot;

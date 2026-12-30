@@ -173,9 +173,9 @@ bool SongEnvelope(const fs::path& folder, const SongInfo& song, std::vector<floa
     std::string error;
     switch (PackageSongEnvelope(song.shortname, env, error)) {
         case SongAudioResult::kOk: return true;
-        case SongAudioResult::kEncrypted: why = "its song's audio is encrypted in a way band3 can't read"; break;
-        case SongAudioResult::kNotFound: why = "its song isn't in band3's packages or the game's archive"; break;
-        case SongAudioResult::kFailed: why = "its song's audio couldn't be read: " + error; break;
+        case SongAudioResult::kEncrypted: why = "the song's audio is encrypted"; break;
+        case SongAudioResult::kNotFound: why = "couldn't find the song's audio"; break;
+        case SongAudioResult::kFailed: why = "couldn't read the song's audio: " + error; break;
     }
     return false;
 }
@@ -375,7 +375,7 @@ void Run() {
             j.running = false;
             j.song.clear();
             j.paused = true;
-            j.paused_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
+            j.paused_why = "can't find the drive with the songs (" + *missing + "). Reconnect it or insert the SD card";
             j.waiting.push_front(std::move(job));
             REXLOG_WARN("Music videos: paused, {}", j.paused_why);
             continue;
@@ -398,7 +398,7 @@ void Run() {
             j.running = false;
             j.song.clear();
             j.paused = true;
-            j.paused_why = (trouble == Trouble::kDisk ? "the disk is full: " : "the network is down: ") +
+            j.paused_why = (trouble == Trouble::kDisk ? "the disk is full: " : "no network connection: ") +
                            r.message;
             j.waiting.push_front(std::move(job));
             REXLOG_WARN("Music videos: paused, {}", j.paused_why);

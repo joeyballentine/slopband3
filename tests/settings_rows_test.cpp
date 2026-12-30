@@ -553,7 +553,7 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
     // on the launcher, the page's GPU section says the emulated GPU's
     // settings show in game; in game it doesn't
     REQUIRE(page[0].note);
-    CHECK(page[0].note->find("in game") != std::string::npos);
+    CHECK(page[0].note->find("start the game") != std::string::npos);
     const auto in_game = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
     REQUIRE(in_game.size() == 2);
     CHECK_FALSE(in_game[0].note);

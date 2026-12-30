@@ -82,21 +82,21 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
                 return;
             }
             if (view.screen == kPartSelect) {
-                return Fail("Players are choosing parts. Press red on the remote to go back first");
+                return Fail("Players are choosing parts. Press Red on the remote to go back first");
             }
             // only from the results on: green elsewhere could start anything
             if (AfterSong(view.screen)) was_after_song_ = true;
             if (!was_after_song_ || view.screen.find("main_hub") != std::string::npos) {
-                return Fail("Open the Music Library first: use the remote");
+                return Fail("Use the remote to open the Music Library first");
             }
             if (now - started_ > kLeaveResults) {
-                return Fail("Couldn't get back to the Music Library. Use the remote");
+                return Fail("Couldn't get back to the Music Library. Use the remote to open it");
             }
             // a screen that isn't one of the results' may be on its way to the
             // library: leave it be, and it either gets there or runs out of time
             if (!AfterSong(view.screen)) return;
             if (!pressed_ || now - *pressed_ >= kPressEvery) {
-                if (!game.PressGreen()) return Fail("No controller is connected to press with");
+                if (!game.PressGreen()) return Fail("Connect a controller first");
                 pressed_ = now;
             }
             return;
@@ -111,11 +111,11 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
                 case Game::Select::kHidden:
                     // its lists may be rebuilding (a filter just taken off)
                     if (now - since_ > seconds(5)) {
-                        return Fail("The song list doesn't show it. Check its filters and sorting");
+                        return Fail("The song is hidden in the Music Library. Check the filters and sorting");
                     }
                     return;
                 case Game::Select::kSetlist:
-                    return Fail("A setlist is being made in the Music Library. Leave it first");
+                    return Fail("Someone is making a setlist in the Music Library. Leave it first");
                 case Game::Select::kNotInLibrary:
                 case Game::Select::kBusy:
                     if (now - since_ > kSelectLimit) return Fail("The game is busy. Try again");
@@ -134,7 +134,7 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
                     return;
                 default: return Go(Step::kSelect, now);
             }
-            if (!game.PressGreen()) return Fail("No controller is connected to press with");
+            if (!game.PressGreen()) return Fail("Connect a controller first");
             tries_++;
             return Go(Step::kPicked, now);
 
@@ -142,7 +142,7 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
             if (view.screen == kPartSelect) return Done();
             if (now - since_ < kPickLimit) return;
             if (!library || tries_ >= kPickTries) {
-                return Fail("The song didn't start. Look at the TV, and use the remote");
+                return Fail("The song didn't start. Check the game's screen and use the remote");
             }
             return Go(Step::kSelect, now);
     }

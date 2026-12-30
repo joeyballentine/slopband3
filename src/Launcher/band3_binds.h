@@ -23,12 +23,12 @@ inline constexpr Band3Bind kBand3Binds[] = {
      "Switch between the native and the emulated GPU's picture (renderer both only)"},
     {"bind_native_view", "F9", "Toggle the native view (experimental)"},
     {"bind_liveless_rooms", "F10", "Open or close the Liveless Rooms menu"},
-    {"bind_music_video_earlier", "LBracket", "Show the playing music video 50 ms earlier"},
-    {"bind_music_video_later", "RBracket", "Show the playing music video 50 ms later"},
+    {"bind_music_video_earlier", "LBracket", "Move the music video 50 ms earlier"},
+    {"bind_music_video_later", "RBracket", "Move the music video 50 ms later"},
     {"bind_visualizer_style", "Backslash",
-     "Change the visualizer showing to its next style, kept for the song"},
+     "Switch the current visualizer to its next style, and keep it for the song"},
     {"bind_visualizer_preset", "Slash",
-     "Change the MilkDrop visualizer showing to its next preset, kept for the song"},
+     "Switch the MilkDrop visualizer to its next preset, and keep it for the song"},
 };
 
 // the bind of that name, at compile time: a name not in kBand3Binds doesn't build

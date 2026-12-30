@@ -7,40 +7,37 @@ namespace {
 
 constexpr Item kItems[] = {
     {"career", "Career", "Main menu",
-     "Career's button on the main menu, and with it Tour, Road Challenges and Goals.", true},
+     "Hide Career on the main menu, including Tour, Road Challenges and Goals.", true},
     {"training", "Training", "Main menu",
-     "Training's button on the main menu: the trainers, practice, Pro song lessons and drum "
-     "freestyle.",
+     "Hide Training on the main menu: the trainers, practice, Pro song lessons and drum freestyle.",
      true},
     {"play_a_show", "Play a Show", "Main menu",
-     "Rock Band 3 Deluxe's Play a Show, the main menu's bottom button there.", true, true},
+     "Hide Play a Show, the bottom button on Rock Band 3 Deluxe's main menu.", true, true},
     {"music_store", "Music Store", "Main menu",
-     "The Music Store, the main menu's bottom button on the game as it shipped. band3 has no "
-     "store behind it.",
+     "Hide the Music Store, the bottom button on the original game's main menu. The store isn't "
+     "available in band3.",
      true},
     {"options", "Options", "Overshell",
-     "The game's Options in each player's Start menu, on the menus and in a song's pause: "
-     "audio and video settings, calibration, modifiers, credits, and Rock Band 3 Deluxe's "
-     "settings. Rock Band 3 has no Options button on its main menu.",
+     "Hide Options in each player's Start menu, on the menus and while a song is paused: audio "
+     "and video settings, calibration, modifiers, credits, and Rock Band 3 Deluxe's settings.",
      true},
-    {"quit", "Quit", "Main menu", "The main menu's Quit button, which closes the game.", true},
+    {"quit", "Quit", "Main menu", "Hide the main menu's Quit button.", true},
     {"head_to_head", "Head to Head", "Play Now",
-     "band3's Head to Head entry in Play Now's choices, while the Head to Head setting is on."},
+     "Hide Head to Head in Play Now. It only shows there while the Head to Head setting is on."},
     {"pc_menu", "PC Menu", "Overshell",
-     "band3's PC Menu in each player's Start menu, and the controller chord (both stick clicks) "
-     "that opens the pause menu or the Instrument Lab. Escape on the keyboard still opens the "
-     "pause menu.",
+     "Hide PC Menu in each player's Start menu, and turn off the controller shortcut for the "
+     "pause menu and the Instrument Lab (press both sticks). Escape on the keyboard still opens "
+     "the pause menu.",
      true},
     {"power_off", "Turn Off Controller", "Overshell",
-     "band3's Turn Off Controller in each player's Start menu, for Xbox 360 wireless "
-     "controllers."},
+     "Hide Turn Off Controller in each player's Start menu, for Xbox 360 wireless controllers."},
     {"quit_song", "Quit song", "Song pause",
-     "Quit in a song's pause menu, which ends the song (or setlist) and goes back to the menus, "
-     "and End Game, which holds Skip Song and Quit where songs can be skipped."},
-    {"restart_song", "Restart song", "Song pause", "Restart in a song's pause menu."},
+     "Hide Quit in a song's pause menu, so players can't end the song or setlist. Also hides End "
+     "Game, which holds Skip Song and Quit where songs can be skipped."},
+    {"restart_song", "Restart song", "Song pause", "Hide Restart in a song's pause menu."},
     {"deluxe_settings", "Deluxe Settings", "Overshell",
-     "Rock Band 3 Deluxe's own settings, in the game's Options (Start menu). Options hides them "
-     "too.",
+     "Hide Rock Band 3 Deluxe's settings in the game's Options (Start menu). Hiding Options hides "
+     "these too.",
      false, true},
 };
 

@@ -124,11 +124,11 @@ void Party::SetCatalog(std::vector<CatalogSong> songs) {
 }
 
 std::string Party::Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token) {
-    if (pin_.empty()) return "Set a host PIN first: band3's Settings, Other Apps, Party queue";
+    if (pin_.empty()) return "Set a host PIN first in the game's settings, under Other Apps > Party queue";
     if (misses_.size() > kMaxMissAddresses) misses_.clear();
     Misses& m = misses_[client];
     if (m.count >= kMaxMisses) {
-        if (now - m.last < kMissPause) return "Too many wrong PINs. Wait half a minute";
+        if (now - m.last < kMissPause) return "Too many wrong PINs. Try again in 30 seconds";
         m.count = 0;
     }
     if (!Same(pin, pin_)) {
@@ -150,7 +150,7 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
     const Entry* e = queue_.Get(entry);
     if (!e) return "That song isn't in the queue any more";
     if (BetweenSongs()) {
-        if (const std::string who = PanelsInTheWay(); !who.empty()) return who + " has their menu open. It has to be closed first";
+        if (const std::string who = PanelsInTheWay(); !who.empty()) return who + " has their menu open. Close it first";
     }
     queue_screen_.reset();
     starting_ = entry;
@@ -163,7 +163,7 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
 
 std::string Party::Call(std::string_view body, const std::string& client, int64_t unix_now, Clock::time_point now) {
     const auto parsed = json::Parse(body);
-    if (!parsed || !parsed->IsObject()) return "{\"ok\":false,\"error\":\"That wasn't JSON\"}";
+    if (!parsed || !parsed->IsObject()) return "{\"ok\":false,\"error\":\"Send the request as JSON\"}";
     const CallArgs args{*parsed};
     const std::string what = args.Text("do");
 
@@ -198,7 +198,7 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
             }
         }
     } else if (blocked) {
-        error = "The host has taken you out of the queue";
+        error = "The host removed you from the queue";
     } else if (what == "join") {
         if (caller.guest) {
             error = queue_.Rename(caller.guest, args.Text("name"));
@@ -212,7 +212,7 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
             }
         }
     } else if (!caller.guest) {
-        error = "Say who you are first";
+        error = "Enter your name first";
     } else {
         error = GuestCall(what, args, caller.guest);
     }
@@ -248,7 +248,7 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         queue_.ClearNotes(guest);
         return {};
     }
-    return "band3 doesn't know how to do that";
+    return "Unknown action";
 }
 
 std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::time_point now, int64_t unix_now) {
@@ -339,7 +339,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
             const std::string error = queue_.Move(which, 0);
             if (!error.empty()) return error;
         }
-        if (was_in_song_) return "A song is still playing. It's up next";
+        if (was_in_song_) return "A song is still playing. This one is up next";
         return StartEntry(which, now);
     }
     if (what == "library") {
@@ -379,12 +379,12 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         if (what == "player_leave") {
             if (!place.joined) return "They aren't in the band";
             if (std::ranges::count_if(game_.band, [](const BandMember& m) { return m.place.joined; }) <= 1) {
-                return "They're the only one in the band. Someone else has to join first";
+                return "They're the only one in the band. Have someone else join first";
             }
             control_.Leave(player);
             return {};
         }
-        if (place.joined) return "They're in the band already";
+        if (place.joined) return "They're already in the band";
         return control_.Press(player, *RemoteButton("start")) ? std::string() : "That player's controller isn't connected";
     }
     if (what == "pause") {
@@ -416,11 +416,11 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     }
     if (what == "announce") {
         const std::string text = Queue::CleanName(args.Text("text"), 160);
-        if (text.empty()) return "Type something to show";
+        if (text.empty()) return "Enter a message first";
         control_.Announce("From the host", text, {});
         return {};
     }
-    return "band3 doesn't know how to do that";
+    return "Unknown action";
 }
 
 // ---- following the game
@@ -576,7 +576,7 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
     Follow(unix_now, now);
     // the song it was starting has gone from the queue
     if (pilot_.Busy() && !pilot_.Song().empty() && !queue_.Get(starting_)) {
-        pilot_.Cancel("The song was taken out of the queue");
+        pilot_.Cancel("The song was removed from the queue");
     }
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
 }

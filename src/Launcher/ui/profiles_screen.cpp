@@ -56,7 +56,7 @@ void ProfilesScreen::OpenSignIn(std::optional<int> pad) {
     choices_.clear();
     Box box{.title = "Sign In"};
     box.lines.push_back(pad ? "Pick the profile for " + PlayerName(*pad) + "."
-                            : "Pick a profile with the controller it's for.");
+                            : "Pick a profile using the controller you want to play with.");
     const profiles::Store store = host_.store ? host_.store() : profiles::Store{};
     // free ones first, then those another controller has: ones that can move,
     // then ones whose players are in the band (only in the box the game asked for)
@@ -87,7 +87,7 @@ void ProfilesScreen::OpenSignIn(std::optional<int> pad) {
         } else if (choice.playing) {
             box.details.push_back("Playing as " + PlayerName(choice.held_by));
         } else {
-            box.details.push_back("On " + PlayerName(choice.held_by) + ", who dropped out: picking it moves it here");
+            box.details.push_back("On " + PlayerName(choice.held_by) + " (dropped out). Pick it to move it here");
         }
     }
     box.options.push_back("New Profile");
@@ -106,7 +106,7 @@ void ProfilesScreen::OpenPlayers() {
     target_.reset();
     Box box{.title = "Profiles"};
     const bool locked = host_.in_song && host_.in_song();
-    if (locked) box.lines.push_back("Profiles can't change during a song.");
+    if (locked) box.lines.push_back("Finish the song to change profiles.");
     for (int pad = 0; pad < profiles::kPads; pad++) {
         const auto on = host_.on_pad ? host_.on_pad(pad) : std::nullopt;
         box.options.push_back(PlayerName(pad));
@@ -180,12 +180,12 @@ void ProfilesScreen::Picked(int pad, int choice) {
         }
         int for_pad = target_ ? *target_ : (pad < 0 ? KeyboardPad() : pad);
         if (!target_ && for_pad >= 0 && Signed(for_pad)) {
-            box_->lines = {PlayerName(for_pad) + " is signed in already: pick with the controller "
-                           "you're signing in."};
+            box_->lines = {PlayerName(for_pad) + " is already signed in. Use the controller you "
+                                                 "want to sign in."};
             return;
         }
         if (for_pad < 0) {
-            box_->lines = {"Every player is signed in already."};
+            box_->lines = {"Every player is already signed in."};
             return;
         }
         if (choice == int(choices_.size())) {
@@ -194,9 +194,9 @@ void ProfilesScreen::Picked(int pad, int choice) {
         }
         const Choice& picked = choices_[size_t(choice)];
         if (picked.playing) {
-            box_->lines = {picked.name + " is playing as " + PlayerName(picked.held_by) + ". To use it here, " +
-                           PlayerName(picked.held_by) + " drops out first, or signs it out in the pause menu's "
-                           "Profiles."};
+            box_->lines = {picked.name + " is in use by " + PlayerName(picked.held_by) + ". To use it here, have " +
+                           PlayerName(picked.held_by) + " drop out, or sign it out under Profiles in the "
+                           "pause menu."};
             return;
         }
         std::string error;

@@ -67,9 +67,9 @@ TEST_CASE("addresses read as dotted quads") {
 TEST_CASE("what went wrong reads as a sentence, with Windows' words where it gave some") {
     CHECK(FailureText(StartFailure::kRadioOff, {}).find("Wi-Fi is off") != std::string::npos);
     CHECK(FailureText(StartFailure::kInUse, {}).find("casting") != std::string::npos);
-    CHECK(FailureText(StartFailure::kAborted, {}) == "The hotspot didn't start: Windows stopped it.");
+    CHECK(FailureText(StartFailure::kAborted, {}) == "Couldn't start the hotspot: Windows stopped it.");
     CHECK(FailureText(StartFailure::kAborted, "Access is denied") ==
-          "The hotspot didn't start: Windows stopped it: Access is denied.");
+          "Couldn't start the hotspot: Windows stopped it: Access is denied.");
     CHECK(FailureText(StartFailure::kNoWifiDirect, "Class not registered").ends_with(": Class not registered."));
     for (const auto f : {StartFailure::kNoWifiDirect, StartFailure::kRadioOff, StartFailure::kInUse,
                          StartFailure::kAborted, StartFailure::kTimedOut}) {

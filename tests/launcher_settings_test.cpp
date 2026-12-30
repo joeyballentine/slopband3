@@ -989,7 +989,7 @@ TEST_CASE("the emulated GPU's own settings, chosen in a run without it, wait for
     CHECK(tab.Shown() == Union({kEveryRenderer, {"present_letterbox"}}));
     const auto note = tab.model->SectionNote(Category::kGraphics, "Quality");
     REQUIRE(note);
-    CHECK(note->find("Play restarts band3") != std::string::npos);
+    CHECK(note->find("Press Play to restart band3") != std::string::npos);
     // nothing to say for native, nor where the emulated GPU runs
     CHECK_FALSE(GraphicsTab("native", false).model->SectionNote(Category::kGraphics, "Quality"));
     CHECK_FALSE(GraphicsTab("emulated").model->SectionNote(Category::kGraphics, "Quality"));
@@ -1367,7 +1367,7 @@ TEST_CASE("the lights' tries say they play now and aren't saved") {
     SettingsModel launcher(kTable, f.env, f.store);
     const auto note = launcher.SectionNote(Category::kLights, "Try the lights");
     REQUIRE(note);
-    CHECK(note->find("aren't saved") != std::string::npos);
+    CHECK(note->find("Nothing is saved") != std::string::npos);
     CHECK_FALSE(launcher.SectionNote(Category::kLights, "Stage Kits"));
 }
 

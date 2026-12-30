@@ -146,13 +146,13 @@ std::string Failure(const char* doing) {
     const DWORD error = GetLastError();
     switch (error) {
         case ERROR_WINHTTP_NAME_NOT_RESOLVED:
-            return "couldn't find the site (is this PC online?)";
+            return "couldn't find the site. Check your internet connection";
         case ERROR_WINHTTP_CANNOT_CONNECT:
             return "couldn't connect to the site";
         case ERROR_WINHTTP_TIMEOUT:
-            return "the site took too long to answer";
+            return "the site took too long to respond";
         case ERROR_WINHTTP_CONNECTION_ERROR:
-            return "the connection broke";
+            return "the connection was lost";
         case ERROR_WINHTTP_SECURE_FAILURE:
             return "the site's certificate wasn't accepted";
         default:
@@ -366,7 +366,7 @@ std::string Download(std::string_view url, const std::filesystem::path& path,
                      const DownloadHooks& hooks, int64_t max_bytes) {
     Exchange x;
     if (std::string error = Send(x, url, L"GET", {}, {}, false); !error.empty()) return error;
-    if (x.status != 200) return fmt::format("the site answered {}", x.status);
+    if (x.status != 200) return fmt::format("the site returned error {}", x.status);
     if (x.length > max_bytes) return "the file is too big";
 
     Saver saver(path, hooks, max_bytes, x.length);
@@ -421,16 +421,16 @@ std::string Failure(CURLcode code, const char* doing) {
             return "not a URL";
         case CURLE_COULDNT_RESOLVE_HOST:
         case CURLE_COULDNT_RESOLVE_PROXY:
-            return "couldn't find the site (is this PC online?)";
+            return "couldn't find the site. Check your internet connection";
         case CURLE_COULDNT_CONNECT:
             return "couldn't connect to the site";
         case CURLE_OPERATION_TIMEDOUT:
-            return "the site took too long to answer";
+            return "the site took too long to respond";
         case CURLE_SEND_ERROR:
         case CURLE_RECV_ERROR:
         case CURLE_GOT_NOTHING:
         case CURLE_PARTIAL_FILE:
-            return "the connection broke";
+            return "the connection was lost";
         case CURLE_PEER_FAILED_VERIFICATION:
             return "the site's certificate wasn't accepted";
         default:
@@ -474,7 +474,7 @@ struct Fetch {
 // by the reply's first piece its head is in: whether to save it
 bool Begin(Fetch& f) {
     if (const int status = Status(f.curl); status != 200) {
-        f.error = fmt::format("the site answered {}", status);
+        f.error = fmt::format("the site returned error {}", status);
         return false;
     }
     curl_off_t length = -1;

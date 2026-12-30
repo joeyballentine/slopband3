@@ -40,7 +40,7 @@ TEST_CASE("nothing imported: each section says what plays instead") {
     CHECK_FALSE(f.classic_sounds);
     CHECK(Note("Venue", f)->find("No Rock Band 1 or 2 venues") != std::string::npos);
     CHECK(Note("Game movies", f)->find("aren't in the game folder") != std::string::npos);
-    CHECK(Note("Sounds", f)->find("Classic plays Rock Band 3's") != std::string::npos);
+    CHECK(Note("Sounds", f)->find("so Rock Band 3's are used") != std::string::npos);
     CHECK_FALSE(Note("Timing", f));
 }
 
@@ -72,7 +72,7 @@ TEST_CASE("imported content is counted, from either game folder") {
 TEST_CASE("one game's venues only") {
     Found f;
     f.rb2_venues = 56;
-    CHECK(Note("Venue", f)->find("Venues from Rock Band 1 plays Rock Band 3's") != std::string::npos);
+    CHECK(Note("Venue", f)->find("With Venues from set to Rock Band 1, you'll get Rock Band 3's") != std::string::npos);
     f.rb1_movies = f.rb2_movies = 2;
     CHECK_FALSE(Note("Game movies", f));
     f.rb1_movies = 1;

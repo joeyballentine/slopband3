@@ -118,7 +118,7 @@ TEST_CASE("a server that says nothing after its hello is timed by the connect an
     CHECK(r.round_trips == 2);
     CHECK(r.ping_ms == doctest::Approx(25));
     CHECK(ServerCheckValue(r) == "25 ms");
-    CHECK(ServerCheckDetail(r).find("without saying its version") != std::string::npos);
+    CHECK(ServerCheckDetail(r).find("didn't report a version") != std::string::npos);
 }
 
 TEST_CASE("a band3-rooms without echoes is timed by the connect and the hello") {
@@ -159,7 +159,7 @@ TEST_CASE("a server that turns band3 away fails the check") {
     h.Feed(Encode(ServerHello{false, true, {}}));
     REQUIRE(h.session.Over());
     CHECK(h.session.result().state == State::kFailed);
-    CHECK(h.session.result().error.find("turns this band3 away") != std::string::npos);
+    CHECK(h.session.result().error.find("doesn't accept this version of band3") != std::string::npos);
     CHECK(ServerCheckValue(h.session.result()) == "No connection");
 }
 
@@ -171,14 +171,14 @@ TEST_CASE("no answer to the hello, a hang-up before it, or a stream that isn't R
         CHECK_FALSE(h.session.Over());
         h.After(1ms);
         CHECK(h.session.result().state == State::kFailed);
-        CHECK(h.session.result().error.find("never answered") != std::string::npos);
+        CHECK(h.session.result().error.find("didn't respond") != std::string::npos);
     }
     {
         Harness h;
         h.session.Connected(20ms, h.now);
         h.session.Closed();
         CHECK(h.session.result().state == State::kFailed);
-        CHECK(h.session.result().error == "rooms.example closed the connection without answering");
+        CHECK(h.session.result().error == "rooms.example closed the connection without responding");
     }
     {
         Harness h;
@@ -186,7 +186,7 @@ TEST_CASE("no answer to the hello, a hang-up before it, or a stream that isn't R
         const std::string http = "HTTP/1.1 400 Bad Request\r\n\r\n";
         h.session.Received(reinterpret_cast<const uint8_t*>(http.data()), http.size(), h.now);
         CHECK(h.session.result().state == State::kFailed);
-        CHECK(h.session.result().error == "rooms.example answered, but not as a Rooms server");
+        CHECK(h.session.result().error == "rooms.example isn't a Rooms server");
     }
 }
 
@@ -216,8 +216,8 @@ TEST_CASE("idle and running checks read as such") {
 }
 
 TEST_CASE("an address that isn't one, or nothing typed, fails at once") {
-    CHECK(RunServerCheck("", "band3-test").error == "Type the Rooms server's address in first");
-    CHECK(RunServerCheck("host:99999", "band3-test").error == "'host:99999' isn't an address (host or host:port)");
+    CHECK(RunServerCheck("", "band3-test").error == "Enter the Rooms server's address first");
+    CHECK(RunServerCheck("host:99999", "band3-test").error == "'host:99999' isn't a valid address. Enter host or host:port");
 }
 
 namespace {

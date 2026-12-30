@@ -185,21 +185,20 @@ void DevicePanel::DrawLive() {
     const input::InputDevice& d = device->info;
     ImGui::PushTextWrapPos(0);
     if (d.kind == DeviceKind::kSdlCopy) {
-        ImGui::TextColored(kMuted, "SDL's copy of an instrument band3 reads through its USB dongle. "
-                                   "The game doesn't play this copy: its dongle's row is it.");
+        ImGui::TextColored(kMuted, "This is a duplicate of an instrument connected by USB dongle, "
+                                   "and isn't used. Select the dongle's row instead.");
     } else if (d.steam_copy) {
-        ImGui::TextColored(kMuted, "Steam Input's copy of a controller band3 reads itself. The "
-                                   "game doesn't play this copy: the controller's own row is it.");
+        ImGui::TextColored(kMuted, "This is Steam Input's duplicate of a controller, and isn't "
+                                   "used. Select the controller's own row instead.");
     } else if (!device->caps || !device->state) {
-        ImGui::TextColored(kMuted, "Can't read it right now.");
+        ImGui::TextColored(kMuted, "Can't read this device right now.");
     } else {
         const input::Caps360& caps = *device->caps;
         const input::Gamepad360& state = *device->state;
         const TestView view = ViewFor(caps);
         const bool gamepad = caps.sub_type == input::kSubtypeGamepad;
         if (IsStandIn(d.kind, d.name)) {
-            ImGui::TextColored(kMuted, "The SDK's stand-in for a controller: it never presses "
-                                       "anything.");
+            ImGui::TextColored(kMuted, "A placeholder controller with no input.");
         } else if (gamepad && (d.kind == DeviceKind::kPad || d.kind == DeviceKind::kSynthetic)) {
             // the game plays it as controller_type (settings.cpp)
             const auto plays_as = PlaysAsLabel(REXCVAR_GET(controller_type));
@@ -208,10 +207,10 @@ void DevicePanel::DrawLive() {
                 ImGui::TextColored(kMuted, "%s plays as %s (Gamepads play as, in Controllers).", what,
                                    plays_as->c_str());
             } else {
-                ImGui::TextColored(kMuted, "%s doesn't play: Gamepads play as is Game's pick.", what);
+                ImGui::TextColored(kMuted, "%s isn't used in songs. To play with it, change Gamepads play as in Controllers.", what);
             }
         } else if (view == TestView::kPad && !gamepad) {
-            ImGui::TextColored(kMuted, "Shown as the buttons and sticks it reports.");
+            ImGui::TextColored(kMuted, "Showing the buttons and sticks this instrument reports.");
         }
         ImGui::Dummy(ImVec2(0, Px(6)));
         if (hits_for_ != d.id) {
@@ -342,10 +341,10 @@ void DevicePanel::DrawDrums(const input::DrumInputs& in, bool velocity) {
     ImGui::BeginGroup();
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(right - x, Px(160)));
     ImGui::TextColored(kMuted, velocity
-                                   ? "Each hit flashes as brightly as it was hit; the number is "
-                                     "its velocity (1 to 127)."
-                                   : "An RB1 kit: it doesn't report how hard it's hit, so every "
-                                     "hit shows at full strength.");
+                                   ? "Hit harder for a brighter flash. The number is the velocity "
+                                     "(1 to 127)."
+                                   : "Rock Band 1 kits don't report velocity, so every hit shows "
+                                     "at full strength.");
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, Px(2)));
     const ImVec2 pills = ImGui::GetCursorScreenPos();
@@ -425,9 +424,9 @@ void DevicePanel::DrawKeys(const input::KeysInputs& in) {
         px += Pill(draw, ImVec2(px, py), button.name, button.held) + Px(8);
     }
     ImGui::Dummy(ImVec2(right - o.x, py + Px(24) - o.y));
-    ImGui::TextColored(kMuted, "A held key lights as brightly as it's played; the number is its "
-                               "velocity (1 to 127). A keytar reports five velocities, so a sixth "
-                               "key held shows at 127.");
+    ImGui::TextColored(kMuted, "Play harder for a brighter key. The number is the velocity (1 to "
+                               "127). A keytar only reports five velocities at once, so the sixth "
+                               "held key shows 127.");
 }
 
 void DevicePanel::DrawPad(const input::Gamepad360& g) {
@@ -501,7 +500,7 @@ void DevicePanel::DrawMidiHits() {
     ImGui::Dummy(ImVec2(0, Px(4)));
     ImGui::TextColored(kMuted, "Last notes, newest first");
     if (status.recent.empty()) {
-        ImGui::TextColored(kMuted, "Nothing yet: hit a pad.");
+        ImGui::TextColored(kMuted, "Hit a pad to see it here.");
         return;
     }
     if (!ImGui::BeginTable("##midi_hits", 3, ImGuiTableFlags_SizingFixedFit)) return;
@@ -537,11 +536,11 @@ void DevicePanel::DrawMidiKeyEvents() {
     ImGui::TextColored(kMuted, "Lowest C: note %u (%s). %s", status.base_note,
                        keys::NoteName(status.base_note).c_str(),
                        status.mode == keys::Mode::kPlaying
-                           ? "In a song: every key plays."
-                           : "In menus: the lowest octave is buttons.");
+                           ? "In a song, every key plays."
+                           : "In menus, use the lowest octave as buttons.");
     ImGui::TextColored(kMuted, "Last messages, newest first");
     if (status.recent.empty()) {
-        ImGui::TextColored(kMuted, "Nothing yet: play a key.");
+        ImGui::TextColored(kMuted, "Play a key to see it here.");
         return;
     }
     if (!ImGui::BeginTable("##midi_keys", 3, ImGuiTableFlags_SizingFixedFit)) return;
@@ -579,8 +578,8 @@ void DevicePanel::DrawMidiGuitarStrings() {
     ImGui::Dummy(ImVec2(0, Px(4)));
     ImGui::TextColored(kMuted, "Experimental. %s Overdrive pedal %s.",
                        status.mode == guitar::Mode::kPlaying
-                           ? "In a song: every string plays."
-                           : "In menus: open strings are buttons, a strum is Start.",
+                           ? "In a song, every string plays."
+                           : "In menus, use open strings as buttons and strum for Start.",
                        status.pedal ? "down" : "up");
     if (ImGui::BeginTable("##midi_guitar_strings", 3, ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("String");
@@ -605,7 +604,7 @@ void DevicePanel::DrawMidiGuitarStrings() {
     }
     ImGui::TextColored(kMuted, "Last messages, newest first");
     if (status.recent.empty()) {
-        ImGui::TextColored(kMuted, "Nothing yet: play a string.");
+        ImGui::TextColored(kMuted, "Play a string to see it here.");
         return;
     }
     if (!ImGui::BeginTable("##midi_guitar", 2, ImGuiTableFlags_SizingFixedFit)) return;

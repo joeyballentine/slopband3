@@ -52,8 +52,8 @@ void WaitThenJoin() {
     g_address = 0;
     if (g_stop) return;
     if (!GameSocket()) {
-        g_error = "the game didn't go online: check player 1's overshell (with Rock Band 3 "
-                  "Deluxe, the slots must be the standard four), then join again";
+        g_error = "the game didn't go online. Check player 1's overshell (in Rock Band 3 Deluxe, "
+                  "use the standard four slots), then join again";
         REXLOG_WARN("{}: {}", who, g_error);
         return;
     }

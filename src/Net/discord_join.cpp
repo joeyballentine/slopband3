@@ -101,7 +101,7 @@ std::string WhyNotJoinable(const HostState& state) {
     if (state.players >= kMaxPlayers) return "the band is full";
     // a LAN address would send friends elsewhere to nothing
     if (state.public_ipv4 == 0) {
-        return "no public address: set liveless_external_ip, or let band3 map the port or log in to Rooms";
+        return "no public address. Set liveless_external_ip, turn on port mapping or log in to Rooms";
     }
     return {};
 }

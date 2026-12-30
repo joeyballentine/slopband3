@@ -129,8 +129,8 @@ void NotOnline(std::string_view service) {
                                 : "Player 1's profile is named \"" + profile + "\"";
     band3::notices::Post({.key = name + " off",
                           .title = name + ": not signed in",
-                          .line = why + ". Rename it under Settings > Game > Profile, then restart band3: " + name +
-                                  " signs in with that name."});
+                          .line = why + ". To sign in to " + name +
+                                  ", rename it in Settings > Game > Profile, then restart band3."});
 }
 
 bool StartGoCentral() {
@@ -149,7 +149,7 @@ bool StartGoCentral() {
         REXLOG_ERROR("gocentral: no gocentral_address set: enter the GoCentral server you'll use");
         band3::notices::Post({.key = "gocentral off",
                               .title = "GoCentral: not signed in",
-                              .line = "No GoCentral server is set. Type one in under Settings > Online > "
+                              .line = "No GoCentral server set. Enter one in Settings > Online > "
                                       "GoCentral, then restart band3."});
         return false;
     }
@@ -316,11 +316,11 @@ bool SetLivelessJoin(const std::string& host, uint16_t port) {
 
 std::string GoOnline() {
     if (!g_liveless) return "liveless is off";
-    if (band3::render::InSong()) return "finish the song first: joins work from the menus";
+    if (band3::render::InSong()) return "finish the song first, then join from the menus";
     if (!band3::http::RunOnGameThreadAndWait([](PPCContext& ctx, uint8_t* base) {
             band3::RunScript(ctx, base, kGoOnlineScript);
         })) {
-        return "the game didn't answer: try again from the menus";
+        return "the game is busy. Try again from the menus";
     }
     REXLOG_INFO("liveless: taking the game online, as Play Online in player 1's overshell");
     return {};

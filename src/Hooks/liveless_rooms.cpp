@@ -152,7 +152,7 @@ std::string Connect() {
 
 std::string CheckPort(bool drop_probe) {
     if (!g_enabled) return "Liveless Rooms isn't running";
-    if (!liveless_join::GameOnline()) return "go online first: the check is of the port the game plays on";
+    if (!liveless_join::GameOnline()) return "go online first, then check the port";
     std::string error = g_client.CheckPort(drop_probe);
     REXLOG_INFO("rooms: checking the port again{}", error.empty() ? "" : ": " + error);
     return error;
@@ -181,7 +181,7 @@ void Start() {
     const auto endpoint = online::ParseEndpoint(server, kPort);
     std::string error;
     if (server.empty()) {
-        error = "no liveless_rooms_server set: enter the Rooms server you'll use";
+        error = "no Rooms server set. Enter one first";
     } else if (endpoint) {
         config.host = endpoint->host;
         config.port = endpoint->port;

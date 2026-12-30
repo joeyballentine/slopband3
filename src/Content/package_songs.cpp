@@ -216,12 +216,12 @@ std::string RequestLocked(State& state, const std::string& path) {
 std::string SetAsidePackage(std::string_view file) {
     auto& state = TheState();
     std::lock_guard lock(state.mutex);
-    if (state.reading) return "band3 is still reading the packages: try again in a moment";
+    if (state.reading) return "Still reading the song packages. Try again in a moment";
     for (const PackageSongs& package : state.packages) {
         if (package.path != file) continue;
         if (package.unreadable || package.songs.size() != 1) {
-            return "it holds more than one song (or none band3 could read): move it out of the "
-                   "song folders yourself if you mean to";
+            return "Can't set aside a package with more than one song, or one that can't be read. "
+                   "Move it out of the song folders yourself";
         }
         return RequestLocked(state, package.path);
     }
@@ -229,14 +229,14 @@ std::string SetAsidePackage(std::string_view file) {
     for (const LeftOutCopy& copy : state.left_out) {
         if (copy.path == file) return RequestLocked(state, copy.path);
     }
-    return "it isn't one of the packages band3 has read";
+    return "That file isn't in the song list. Refresh the page";
 }
 
 std::string SetAsideLeftOut(size_t& count) {
     count = 0;
     auto& state = TheState();
     std::lock_guard lock(state.mutex);
-    if (state.reading) return "band3 is still reading the packages: try again in a moment";
+    if (state.reading) return "Still reading the song packages. Try again in a moment";
     for (const DuplicateGroup& group : FindDuplicates(state.packages, {}, state.left_out)) {
         for (const SongCopy& copy : group.copies) {
             if (copy.in_use) continue;
@@ -258,7 +258,7 @@ std::string PutBackPackage(std::string_view file) {
     const auto it = std::ranges::find_if(state.set_aside, [&](const SetAsideFile& s) {
         return rex::path_to_utf8(s.file) == file;
     });
-    if (it == state.set_aside.end()) return "it isn't one band3 has set aside";
+    if (it == state.set_aside.end()) return "That file isn't set aside any more. Refresh the page";
     if (std::string problem = PutBack(*it); !problem.empty()) return problem;
     REXLOG_INFO("Package songs: {} is put back{}", rex::path_to_utf8(it->file),
                 it->next_launch ? "" : ", for the next launch");

@@ -64,7 +64,7 @@ std::optional<Sound> FetchSound(const FetchSetup& s, const SongInfo& song, std::
     Sound sound{*file, SoundtrackEnvelope(*file, kVideoSoundtrackSeconds, error)};
     if (sound.envelope.empty()) {
         Remove(sound.file);
-        if (error.empty()) error = "its sound couldn't be read";
+        if (error.empty()) error = "couldn't read the sound";
         return std::nullopt;
     }
     return sound;
@@ -96,7 +96,7 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     const std::string ext = Lower(picture.extension().string());
     if (std::none_of(std::begin(kVideoExtensions), std::end(kVideoExtensions),
                      [&](std::string_view v) { return v == ext; })) {
-        error = "it came as a " + ext + " file, which band3 doesn't play";
+        error = "the " + ext + " format isn't supported";
         return false;
     }
     std::error_code ec;
@@ -104,8 +104,8 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     const fs::path video = s.folder / (song.shortname + ext);
     fs::rename(picture, video, ec);
     if (ec) {
-        error = "it couldn't be put in the videos folder (" + ec.message() +
-                "): is the song's video playing?";
+        error = "couldn't save it to the videos folder (" + ec.message() +
+                "). If the song's video is playing, wait for it to end";
         return false;
     }
     for (std::string_view other : kVideoExtensions) {
@@ -143,7 +143,7 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
                 : !WriteIniValues(video, {{"video_start_time", std::nullopt},
                                           {"video_segments", std::nullopt},
                                           {"video_rate", std::nullopt}}))) {
-        error = "its .ini couldn't be written";
+        error = "couldn't write the video's .ini";
         return false;
     }
     out = video;
@@ -193,18 +193,18 @@ FetchResult TakeChosen(const SongInfo& song, const FetchSetup& s, const fs::path
     r.offset = offset;
     if (sound.envelope.empty()) {
         r.end = FetchEnd::kGuessed;
-        r.message = muted ? "saved; its sound is silent for most of it (muted?), so set its offset by hand"
-                          : "saved; it has no sound to sync by, so set its offset by hand";
+        r.message = muted ? "saved. The video is mostly silent, so set the offset by hand"
+                          : "saved. The video has no sound to sync to, so set the offset by hand";
     } else if (!have_song) {
         r.end = FetchEnd::kUnsynced;
-        r.message = "saved; it syncs the first time its song plays (" + why + ")";
+        r.message = "saved. Play the song to sync it (" + why + ")";
     } else if (match->result.confident) {
         r.end = FetchEnd::kDone;
         r.message = "saved, synced " + SyncedAt(match->result);
     } else {
         r.end = FetchEnd::kGuessed;
-        r.message = match->result.found ? "saved, synced by guess (" + Guess(match->result) + "): check it"
-                                        : "saved; its sound doesn't match the song's, so set its offset by hand";
+        r.message = match->result.found ? "saved. Check the sync (" + Guess(match->result) + ")"
+                                        : "saved. The sound doesn't match the song, so set the offset by hand";
     }
     return r;
 }
@@ -214,7 +214,7 @@ FetchResult TakeChosen(const SongInfo& song, const FetchSetup& s, const fs::path
 std::string_view FetchEndText(FetchEnd end) {
     switch (end) {
         case FetchEnd::kDone: return "Synced";
-        case FetchEnd::kGuessed: return "Synced by guess";
+        case FetchEnd::kGuessed: return "Check sync";
         case FetchEnd::kUnsynced: return "Syncs when played";
         case FetchEnd::kReview: return "To review";
         case FetchEnd::kNoVideo: return "No music video found";
@@ -274,10 +274,10 @@ OfficialVerdict CheckDownloadedVideo(
     const std::function<std::optional<YtCandidate>(std::string_view url, std::string& error)>& info) {
     OfficialVerdict v;
     if (video.pinned || video.source.empty() || video.official.checked) return v;
-    const YtMusicLookup answer = lookup ? lookup(song) : YtMusicLookup{false, "not set up to be asked", {}};
+    const YtMusicLookup answer = lookup ? lookup(song) : YtMusicLookup{false, "not set up", {}};
     if (!answer.ran) {
         v.check = OfficialCheck::kUnchecked;
-        v.why = "YouTube Music couldn't be asked: " + answer.error;
+        v.why = "couldn't check YouTube Music: " + answer.error;
         return v;
     }
     // the video as its search described it, if it's among the song's
@@ -313,7 +313,7 @@ OfficialVerdict CheckDownloadedVideo(
             return v;
         }
         v.check = OfficialCheck::kUnchecked;
-        v.why = "its page couldn't be read: " + error;
+        v.why = "couldn't read the video's page: " + error;
         return v;
     }
     if (official(*described)) {
@@ -326,7 +326,7 @@ OfficialVerdict CheckDownloadedVideo(
         const std::optional<YtCandidate> page = ask_page();
         if (!page) {
             v.check = OfficialCheck::kUnchecked;
-            v.why = "its page couldn't be read: " + error;
+            v.why = "couldn't read the video's page: " + error;
             return v;
         }
         described = page;
@@ -362,7 +362,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     const bool replacing = s.replacing || s.sharper_than > 0;
     if (replacing && !have_song) {
         r.end = FetchEnd::kFailed;
-        r.message = "another video can't be checked against the song: " + why;
+        r.message = "can't check other videos against the song: " + why;
         return r;
     }
 
@@ -395,7 +395,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     YtMusicLookup lookup;
     if (s.official_answer) lookup = *s.official_answer;
     else if (s.official_lookup) lookup = s.official_lookup(song);
-    else lookup.error = "not set up to be asked";
+    else lookup.error = "not set up";
     if (Stopped(s)) {
         r.end = FetchEnd::kStopped;
         return r;
@@ -450,7 +450,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
             return t.official || t.candidate.score >= kPlausibleScore;
         })) {
         r.end = FetchEnd::kNoVideo;
-        r.message = "no result looks like its music video";
+        r.message = "no results look like the music video";
         return r;
     }
 
@@ -458,7 +458,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     for (TriedCandidate& t : r.candidates) {
         const ScoredCandidate& c = t.candidate;
         if (!s.has_source.empty() && c.video.url == s.has_source) {
-            t.problem = "the video it has";
+            t.problem = "already the current video";
             continue;
         }
         // only the song's official music video is taken without asking
@@ -475,8 +475,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
                 if (Stopped(s)) break;
             }
             if (std::min(v.max_height, s.format.max_height) <= s.sharper_than) {
-                t.problem = v.max_height > 0 ? std::format("no sharper than the video it has ({}p)", v.max_height)
-                                             : "how sharp it is couldn't be read";
+                t.problem = v.max_height > 0 ? std::format("no sharper than the current video ({}p)", v.max_height)
+                                             : "couldn't check the resolution";
                 continue;
             }
         }
@@ -494,14 +494,14 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
             matched = MatchSong(song_env, sound->envelope, s.min_overlap);
             t.match = matched->result;
             if (!t.match->found || !t.match->confident) {
-                t.problem = t.match->found ? "its sound doesn't surely match the song's (" + Guess(*t.match) + ")"
-                                           : "its sound doesn't match the song's";
+                t.problem = t.match->found ? "the sound may not match the song (" + Guess(*t.match) + ")"
+                                           : "the sound doesn't match the song";
                 Remove(sound->file);
                 continue;
             }
         }
         if (!s.auto_accept) {
-            t.problem = "for you to choose";
+            t.problem = "ready to choose";
             Remove(sound->file);
             continue;
         }
@@ -518,8 +518,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         Stage(s, FetchStage::kChecking);
         const std::optional<bool> still = IsStillVideo(*picture, c.video.duration, error);
         if (!still || *still) {
-            t.problem = still ? "its picture doesn't move (a still picture)"
-                              : "its picture couldn't be read: " + error;
+            t.problem = still ? "just a still picture"
+                              : "couldn't check the picture: " + error;
             Remove(*picture);
             Remove(sound->file);
             continue;
@@ -537,7 +537,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.source = c.video.url;
         r.end = have_song ? FetchEnd::kDone : FetchEnd::kUnsynced;
         r.message = have_song ? "\"" + c.video.title + "\", synced " + SyncedAt(*t.match)
-                              : "\"" + c.video.title + "\"; it syncs the first time its song plays (" +
+                              : "\"" + c.video.title + "\". Play the song to sync it (" +
                                     why + ")";
         Tidy(s);
         return r;
@@ -549,23 +549,23 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     }
     if (s.sharper_than > 0) {
         r.end = FetchEnd::kNoVideo;
-        r.message = std::format("no sharper copy than its {}p one matches the song", s.sharper_than);
+        r.message = std::format("found nothing sharper than {}p that matches the song", s.sharper_than);
         return r;
     }
     if (replacing) {
         r.end = FetchEnd::kNoVideo;
-        r.message = "its video kept: no other result surely matches the song";
+        r.message = "kept the current video. No other result is a sure match";
         return r;
     }
     if (!s.auto_accept) {
         r.end = FetchEnd::kReview;
-        r.message = "choose one, or paste a link";
+        r.message = "Choose one or paste a link";
         return r;
     }
     r.end = FetchEnd::kNoOfficial;
-    r.message = lookup.ran ? "no official music video matches the song: choose one, or paste a link"
-                           : "whether any is the official music video couldn't be checked (YouTube Music: " +
-                                 lookup.error + "): choose one, or search again";
+    r.message = lookup.ran ? "no official music video found. Choose one or paste a link"
+                           : "couldn't check for the official music video (YouTube Music: " +
+                                 lookup.error + "). Choose one or search again";
     return r;
 }
 
@@ -600,7 +600,7 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
         Tidy(s);
         r.end = FetchEnd::kDone;
         r.offset = *s.known_offset;
-        r.message = std::format("saved, synced at its measured offset, {:+.3f} s", *s.known_offset);
+        r.message = std::format("saved, synced at {:+.3f} s", *s.known_offset);
         return r;
     }
     std::optional<Sound> sound = FetchSound(s, song, url, "chosen", error);
@@ -626,7 +626,7 @@ FetchResult UseVideoFile(const SongInfo& song, const fs::path& file, const Fetch
     fs::copy_file(file, copy, fs::copy_options::overwrite_existing, ec);
     if (ec) {
         r.end = FetchEnd::kFailed;
-        r.message = "it couldn't be copied: " + ec.message();
+        r.message = "couldn't copy the file: " + ec.message();
         return r;
     }
     std::string error;

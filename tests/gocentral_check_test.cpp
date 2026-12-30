@@ -124,14 +124,14 @@ TEST_CASE("gocentral check: a server that acknowledges is reachable, with a ping
     CHECK(check.round_trips == 3);
     CHECK(check.address == "127.0.0.1:" + std::to_string(server.port));
     CHECK(ServerCheckValue(check).ends_with("ms"));
-    CHECK(ServerCheckDetail(check).find("answered as a GoCentral server") != std::string::npos);
+    CHECK(ServerCheckDetail(check).find("is a working GoCentral server") != std::string::npos);
 }
 
 TEST_CASE("gocentral check: a server for another console fails, saying so") {
     ScriptedServer server([](const Bytes& in) { return Acknowledgement(in, "bfa620c57c2d3bcdf4362a6fa6418e58"); });
     const ServerCheck check = RunServerCheck("127.0.0.1", server.port);
     CHECK(check.state == ServerCheck::State::kFailed);
-    CHECK(check.error.find("another console") != std::string::npos);
+    CHECK(check.error.find("isn't set up for Rock Band 3 on Xbox 360") != std::string::npos);
 }
 
 TEST_CASE("gocentral check: silence and a closed port both fail") {
@@ -150,12 +150,12 @@ TEST_CASE("gocentral check: silence and a closed port both fail") {
     }
     const ServerCheck check = RunServerCheck("127.0.0.1", closed_port);
     CHECK(check.state == ServerCheck::State::kFailed);
-    CHECK(check.error.find("nothing answers") != std::string::npos);
+    CHECK(check.error.find("GoCentral isn't running") != std::string::npos);
 }
 
 TEST_CASE("gocentral check: what it won't try") {
     CHECK(RunServerCheck("").state == ServerCheck::State::kFailed);
     const ServerCheck port = RunServerCheck("example.com:1234");
     CHECK(port.state == ServerCheck::State::kFailed);
-    CHECK(port.error.find("port 7020") != std::string::npos);
+    CHECK(port.error.find("always uses 7020") != std::string::npos);
 }

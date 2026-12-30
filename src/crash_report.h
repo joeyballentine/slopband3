@@ -187,15 +187,15 @@ inline std::optional<LastCrash> ParseLastCrash(std::string_view text) {
 // hang while band3's own renderer was drawing, that the emulated GPU may avoid
 // it
 inline std::string Notice(const LastCrash& c) {
-    std::string text = "band3 closed unexpectedly the last time it ran";
+    std::string text = "band3 closed unexpectedly last time";
     if (!c.build.empty()) text += " (build " + c.build + ")";
-    text += ".\n\nWhat happened is written in:\n" + c.report +
-            "\n\nIf you report the problem, please include that file and the log beside it.";
+    text += ".\n\nThe crash report is in:\n" + c.report +
+            "\n\nTo report the problem, include that file and the log beside it.";
     if (c.kind == Kind::kGpuHang && c.renderer != "emulated") {
         text += "\n\nThe graphics card stopped responding";
         if (!c.renderer.empty()) text += " with renderer = " + c.renderer;
-        text += ". If it keeps happening, setting renderer = emulated (the launcher's Settings > "
-                "Graphics, or band3.toml) avoids band3's native renderer.";
+        text += ". If it keeps happening, set renderer = emulated (in the launcher's Settings > "
+                "Graphics, or band3.toml).";
     }
     return text;
 }

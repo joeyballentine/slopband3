@@ -261,7 +261,7 @@ std::optional<std::string> SongDetailsJson() {
 }
 
 std::string Busy(bool cors) {
-    return Response(503, kText, "The game is busy, try again", cors);
+    return Response(503, kText, "The game is busy. Try again", cors);
 }
 
 // The game's songs with their IDs, for /library/duplicates, read a chunk a
@@ -533,12 +533,12 @@ std::string RhythmVerseSearch(const Request& request, bool cors) {
         return Response(502, kText, "Couldn't reach RhythmVerse: " + reply.error, cors);
     }
     if (reply.status != 200) {
-        return Response(502, kText, fmt::format("RhythmVerse answered {}", reply.status), cors);
+        return Response(502, kText, fmt::format("RhythmVerse returned error {}", reply.status), cors);
     }
     auto result = rhythmverse::ParseSearch(reply.body);
     if (!result) {
         REXLOG_WARN("Web server: RhythmVerse's search reply wasn't as expected: {:.200}", reply.body);
-        return Response(502, kText, "RhythmVerse's reply wasn't one band3 can read", cors);
+        return Response(502, kText, "Couldn't read RhythmVerse's reply. Try again", cors);
     }
     result->page_size = search.page_size;
     // what RhythmVerse has now of songs band3 downloaded, for /rv/updates
@@ -571,18 +571,18 @@ std::string RhythmVerseDownload(const Request& request, bool cors) {
         case rhythmverse::QueueResult::kQueued:
             return Response(200, kText, update ? "Updating" : "Downloading", cors);
         case rhythmverse::QueueResult::kNoUpdate:
-            return Response(409, kText, "RhythmVerse has nothing newer of it", cors);
+            return Response(409, kText, "You already have the newest version", cors);
         case rhythmverse::QueueResult::kHave:
             return Response(200, kText, "Already in the song folders", cors);
         case rhythmverse::QueueResult::kUnknown:
             break;
         case rhythmverse::QueueResult::kNotHosted:
             return Response(409, kText,
-                            "RhythmVerse doesn't host this one: download it from its page", cors);
+                            "Hosted on another site. Download it from its RhythmVerse page", cors);
         case rhythmverse::QueueResult::kNoFolder:
-            return Response(409, kText, "content_folders names no folder to download to", cors);
+            return Response(409, kText, "No song folder to download to. Add one in Settings (content_folders)", cors);
     }
-    return Response(404, kText, "No search has found that song; search for it again", cors);
+    return Response(404, kText, "Search for that song again, then download it", cors);
 }
 
 // /rv/updates: what the records say RhythmVerse has newer versions of
@@ -627,7 +627,7 @@ std::string History(const Request& request, Endpoint endpoint, bool cors) {
 std::string Party(const Request& request, Endpoint endpoint, const std::string& client, bool cors) {
     constexpr std::string_view kHtml = "text/html; charset=utf-8";
     if (!party_queue::On()) {
-        return Response(404, kText, "The party queue is off (party_queue)", cors);
+        return Response(404, kText, "The party queue is off", cors);
     }
     switch (endpoint) {
         case Endpoint::kPartyHost:
@@ -642,7 +642,7 @@ std::string Party(const Request& request, Endpoint endpoint, const std::string& 
             return Response(200, "application/json", *party_queue::SongsJson(), cors);
         case Endpoint::kPartyQr: {
             const std::string svg = party_queue::QrSvg();
-            if (svg.empty()) return Response(404, kText, "No phone can reach this PC", cors);
+            if (svg.empty()) return Response(404, kText, "Phones can't connect to this PC", cors);
             return Response(200, "image/svg+xml", svg, cors);
         }
         case Endpoint::kPartyApi:
@@ -685,7 +685,7 @@ std::string Sing(const Request& request) {
         }
         case Endpoint::kSingNotes: {
             const auto words = WordsOf(route.argument);
-            if (!words) return reply(503, kText, "The game is busy, try again");
+            if (!words) return reply(503, kText, "The game is busy. Try again");
             if (words->notes.empty()) return reply(404, kText, "No vocals for that shortname");
             return reply(200, "application/json", words->notes);
         }
@@ -717,7 +717,7 @@ std::string Handle(const Request& request, const std::string& client) {
         return Response(405, kText, post ? "Only POST is supported" : "Only GET is supported", cors);
     }
     if (HostsOnly(route.endpoint) && party_queue::On() && !client.starts_with("127.")) {
-        return Response(403, kText, "Off while the party queue is on: ask the host", cors);
+        return Response(403, kText, "Not available while the party queue is on. Ask the host", cors);
     }
     const bool rhythmverse = route.endpoint == Endpoint::kRvSearch ||
                              route.endpoint == Endpoint::kRvDownload ||
@@ -787,7 +787,7 @@ std::string Handle(const Request& request, const std::string& client) {
                 case game::JumpResult::kUnknownSong:
                     break;
             }
-            return Response(404, kText, "No song has that shortname", cors);
+            return Response(404, kText, "The game doesn't have that song", cors);
         }
         case Endpoint::kExecute: {
             if (!REXCVAR_GET(http_allow_scripts)) {
@@ -853,7 +853,7 @@ std::string Handle(const Request& request, const std::string& client) {
                 return Response(415, kText, "Send the request as JSON", cors);
             }
             if (rhythmverse::DownloadFolder().empty()) {
-                return Response(409, kText, "content_folders names no folder to download to", cors);
+                return Response(409, kText, "No song folder to download to. Add one in Settings (content_folders)", cors);
             }
             rhythmverse::CheckForUpdates(false);
             return Response(200, kText, "Checking", cors);
@@ -1125,7 +1125,7 @@ private:
             return;
         }
         if (request->content_length > kMaxBody) {
-            SendAll(client, Response(413, kText, "Too much was sent", false));
+            SendAll(client, Response(413, kText, "Request too large", false));
             return;
         }
         request->body = head.substr(head_end);
@@ -1214,7 +1214,7 @@ private:
         }
         const bool audio = MatchRoute(request->target).endpoint == Endpoint::kSingAudio;
         if (request->content_length > (audio ? kMaxAudioBody : kMaxBody)) {
-            connection.Write(Response(413, kText, "Too much was sent", false));
+            connection.Write(Response(413, kText, "Request too large", false));
             return false;
         }
         while (received.size() < head_end + request->content_length) {

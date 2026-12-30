@@ -536,12 +536,13 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             copies.note =
                 "Older files in your game folder or assets\\imports shadow " +
                 std::to_string(options.import_shadowed_count) +
-                " imported file(s). Move them to a backup so band3 loads your managed imports.";
+                " imported file(s). Move them to a backup to use the imported ones.";
         } else if (options.import_groups.empty()) {
             copies.note =
-                "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
-                "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van "
-                "Halen, 5, Warriors of Rock, or Band Hero. Nothing is searched without asking.";
+                "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy "
+                "of Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, "
+                "Metallica, Van Halen, 5, Warriors of Rock, or Band Hero. band3 won't search your "
+                "drives without asking.";
         }
         copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
         if (options.import_all) {
@@ -603,8 +604,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     // settings, so its page says where they are, where they'd be listed
     if (category == Category::kSdk && options.where == Where::kLauncher) {
         const std::string note =
-            "The emulated GPU's own settings show here in game while the renderer is emulated or both: "
-            "they're added as the game starts.";
+            "To see the emulated GPU's settings here, set the renderer to emulated or both, then "
+            "start the game.";
         const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
         if (gpu != out.end()) {
             gpu->note = gpu->note ? *gpu->note + " " + note : note;

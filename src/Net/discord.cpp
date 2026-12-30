@@ -552,7 +552,7 @@ void Worker::HandleJoin(const dj::Event& event) {
         return;
     }
     if (!online::Liveless()) {
-        Notice("Turn on Play online (Settings > Online)", true);
+        Notice("Turn on Play online in Settings > Online to join", true);
         return;
     }
     if (band3::render::InSong()) {
@@ -637,12 +637,12 @@ void Worker::Invite(const dj::Request& request) {
 void Worker::Accept(const std::string& user_id) {
     std::optional<dj::Request> request = requests_.Take(user_id);
     if (!request) {
-        Notice("That request ran out", true);
+        Notice("That request expired", true);
         return;
     }
     if (accepting_) {
         Decline(*request, "already going online for another");
-        Notice("Still going online for " + accepting_->request.name, true);
+        Notice("Already going online for " + accepting_->request.name, true);
         return;
     }
     UpdateJoinable();
@@ -693,8 +693,8 @@ void Worker::PollAccepting() {
         const dj::Request request = accepting_->request;
         accepting_.reset();
         Decline(request, "the game didn't go online");
-        Notice("The game didn't go online: check player 1's overshell (with Rock Band 3 Deluxe, the "
-               "slots must be the standard four). " + request.name + " was turned down",
+        Notice("The game didn't go online. Check player 1's overshell (in Rock Band 3 Deluxe, use "
+               "the standard four slots). " + request.name + " was turned down",
                true);
     }
 }

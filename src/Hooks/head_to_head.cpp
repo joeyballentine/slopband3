@@ -78,7 +78,7 @@ constexpr const char* kLinesFormat = "%s\n%s";
 // the locale token for the dialog that turns head to head away online
 constexpr std::string_view kOnlineToken = "band3_head_to_head_online";
 constexpr const char* kOnlineText =
-    "Head to Head is for players at this PC. Play it while the band isn't online.";
+    "Head to Head isn't available online. Leave the online session to play it.";
 
 uint8_t* GuestBase() { return rex::system::kernel_memory()->virtual_membase(); }
 
@@ -138,7 +138,9 @@ constexpr const char* kModeScreen = R"({if {! {exists head_to_head_screen}}
       (focus "customize.btn")
       (enter
          {$this set_focus customize.btn}
-         {description.lbl set edit_text "Head to Head: two players on the same part, playing against each other. In a Score Duel both play the whole song. In a Tug of War they take turns."}
+         {description.lbl set edit_text "Play against another player on the same part. Both play "
+                                        "the whole song in a Score Duel, or take turns in a Tug "
+                                        "of War."}
          {customize.btn set edit_text "Score Duel"}
          {continue.btn set edit_text "Tug of War"})
       (component_select ($component $user)

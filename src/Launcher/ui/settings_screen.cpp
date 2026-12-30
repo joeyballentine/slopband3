@@ -46,8 +46,8 @@ constexpr float kHelpTop = 664;
 
 // the Last.fm account row's note when there's no API account to sign in with
 constexpr std::string_view kNoLastfmApp =
-    "This build has no Last.fm API key, so it can't sign in. Give your own in Advanced: "
-    "lastfm_api_key and lastfm_api_secret, from last.fm/api/account/create.";
+    "Last.fm sign-in needs an API key, which this build doesn't include. Get one from "
+    "last.fm/api/account/create and enter it in Advanced as lastfm_api_key and lastfm_api_secret.";
 
 // a drop list's entry that types a value in instead of picking one
 constexpr std::string_view kTypeOne = "\x01" "type";
@@ -251,7 +251,7 @@ bool SettingsScreen::Locked(const Row& row) const {
 std::string SettingsScreen::LockedWhy(const Row& row) const {
     if (!row.setting) return {};
     const Setting& s = *row.setting;
-    if (s.command_line_only) return "Set on the command line only";
+    if (s.command_line_only) return "Can only be set on the command line";
     if (model_.ReadOnly(s.cvar)) return "Change this from the launcher";
     const Lock lock = model_.IsLocked(s.cvar) ? model_.LockOf(s.cvar) : model_.LockOf(s.companion);
     return LockReason(lock);
@@ -352,7 +352,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         using State = scrobble::LastfmSignIn::State;
         const State state = scrobble::CurrentLastfmSignIn().state;
         if (state == State::kStarting) return "Opening Last.fm...";
-        if (state == State::kWaiting) return "Waiting for you in the browser";
+        if (state == State::kWaiting) return "Waiting for browser sign-in...";
     }
     return ValueText(model_, row, devices_.Lists());
 }
@@ -568,7 +568,7 @@ void SettingsScreen::Activate(const Row& row) {
         from = from.empty() ? model_.EffectiveDefault(s.cvar)
                             : rex::path_to_utf8(paths::Resolve(from, model_.Env().anchor));
         picker_.Start(std::string(s.cvar), from);
-        Note("Pick the folder in the window that opened", color::kInfo);
+        Note("Choose the folder in the window that opened", color::kInfo);
         return;
     }
     if (OpensList(row)) {
@@ -764,7 +764,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string server = model_.Value("liveless_rooms_server");
         if (server.empty()) {
-            Note("Type the Rooms server in first", color::kWarn);
+            Note("Enter the Rooms server first", color::kWarn);
             break;
         }
         REXLOG_INFO("Settings: testing the connection to the Rooms server {}", server);
@@ -775,7 +775,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string server = model_.Value("gocentral_address");
         if (server.empty()) {
-            Note("Type the GoCentral server in first", color::kWarn);
+            Note("Enter the GoCentral server first", color::kWarn);
             break;
         }
         REXLOG_INFO("Settings: testing the connection to the GoCentral server {}", server);
@@ -786,7 +786,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string token = model_.Value("listenbrainz_token");
         if (token.empty()) {
-            Note("Type your token in first", color::kWarn);
+            Note("Enter your token first", color::kWarn);
             break;
         }
         scrobble::CheckListenBrainzToken(token, model_.Value("listenbrainz_api_url"));
@@ -807,8 +807,9 @@ void SettingsScreen::LastfmAccount(const Row& row) {
     if (!model_.Value(s.cvar).empty()) {
         const std::string user = model_.Value(s.companion);
         ShowBox({.title = "Sign out of Last.fm?",
-                 .lines = {"band3 stops scrobbling to " + (user.empty() ? std::string("this account") : user) + ".",
-                           "Last.fm's settings, under Applications, can take its access away too."},
+                 .lines = {"Songs will no longer be scrobbled to " + (user.empty() ? std::string("this account") : user) + ".",
+                           "To remove band3's access completely, open Applications in your "
+                           "Last.fm settings."},
                  .options = {"Sign out", "Cancel"},
                  .cancel = 1,
                  .chosen = [this](int choice) {
@@ -819,12 +820,12 @@ void SettingsScreen::LastfmAccount(const Row& row) {
     const scrobble::LastfmApp app = scrobble::SignInApp();
     if (app.empty()) {
         lastfm_problem_ = std::string(kNoLastfmApp);
-        Note("No Last.fm API key to sign in with", color::kWarn);
+        Note("Add a Last.fm API key to sign in", color::kWarn);
         return;
     }
     lastfm_problem_.reset();
     scrobble::StartLastfmSignIn(app, model_.Value("lastfm_api_url"));
-    Note("Allow band3 in the browser that opens", color::kInfo);
+    Note("Allow access in your browser", color::kInfo);
 }
 
 void SettingsScreen::SignOutOfLastfm() {
@@ -862,7 +863,7 @@ void SettingsScreen::TakeLastfmSignIn() {
 std::string SettingsScreen::RequestsBotValue() const {
     using Pairing = requests::Status::Pairing;
     const requests::Status s = requests::Current();
-    if (s.pairing == Pairing::kStarting) return "Asking for a code...";
+    if (s.pairing == Pairing::kStarting) return "Getting a code...";
     if (s.pairing == Pairing::kWaiting) return "Code " + s.code;
     if (s.paired) return s.bot_name.empty() ? std::string("Paired") : "Paired: " + s.bot_name;
     if (s.bots.empty() && !model_.Value("requests_server").empty()) return "Pair with the bot address";
@@ -882,8 +883,9 @@ void SettingsScreen::RequestsBot() {
     if (s.paired) {
         const std::string name = s.bot_name.empty() ? std::string("the bot") : s.bot_name;
         ShowBox({.title = "Unpair from " + name + "?",
-                 .lines = {"band3 stops taking its song requests.",
-                           "In Discord, /games lists the games the bot knows, and /unpair removes one."},
+                 .lines = {"You'll no longer get song requests from it.",
+                           "To remove this game from the bot too, use /unpair in Discord. Use "
+                           "/games to list its games."},
                  .options = {"Unpair", "Cancel"},
                  .cancel = 1,
                  .chosen = [this](int choice) {
@@ -900,7 +902,7 @@ void SettingsScreen::RequestsBot() {
             if (std::string error = requests::Pair("", typed); !error.empty()) {
                 Note(error, color::kBad);
             } else {
-                Note("Asking the bot for a code", color::kInfo);
+                Note("Getting a code...", color::kInfo);
             }
             return;
         }
@@ -932,7 +934,7 @@ void SettingsScreen::PairWithBot(const std::string& bot_id) {
         Note(error, color::kBad);
         return;
     }
-    Note("Asking the bot for a code", color::kInfo);
+    Note("Getting a code...", color::kInfo);
 }
 
 void SettingsScreen::TakeRequests() {
@@ -1003,7 +1005,7 @@ void SettingsScreen::PickDrop(int index) {
     const Setting& s = *drop.row.setting;
     if (value == kAddFolder) {
         picker_.Start(std::string(s.cvar), rex::path_to_utf8(model_.Env().anchor));
-        Note("Pick the folder in the window that opened", color::kInfo);
+        Note("Choose the folder in the window that opened", color::kInfo);
         return;
     }
     if (value.starts_with(kRemoveFolder)) {
@@ -1080,7 +1082,7 @@ void SettingsScreen::ProfileBox(int index) {
         }
         if (!deletable || choice != 1) return;
         ShowBox(Box{.title = "Delete " + profile.name + "?",
-                    .lines = {"Its save goes to save_backups in the user data folder, so it isn't lost."},
+                    .lines = {"Its save will be moved to save_backups in the user data folder."},
                     .options = {"Delete", "Cancel"},
                     .selected = 1,
                     .cancel = 1,
@@ -1089,7 +1091,7 @@ void SettingsScreen::ProfileBox(int index) {
                         const std::string error =
                             profiles::Live().Delete(profile.xuid, save_import::NowStamp());
                         if (!error.empty()) {
-                            ShowBox(Box{.title = "Couldn't delete it",
+                            ShowBox(Box{.title = "Couldn't delete the profile",
                                         .lines = {error + "."},
                                         .options = {"OK"},
                                         .cancel = 0});
@@ -1103,7 +1105,7 @@ void SettingsScreen::ProfileBox(int index) {
                             save_import::CancelPending(root);
                             REXLOG_INFO("Save import: cancelled, as its profile was deleted");
                         }
-                        Note("Deleted " + profile.name + ": its save is in save_backups", color::kGood);
+                        Note("Deleted " + profile.name + ". Its save is in save_backups", color::kGood);
                     }});
     };
     ShowBox(std::move(box));
@@ -1129,7 +1131,7 @@ void SettingsScreen::ProfileTyped(uint64_t profile, const std::string& name) {
         if (error.empty()) REXLOG_INFO("profiles: made {} ({})", name, profiles::XuidText(xuid));
     }
     if (!error.empty()) {
-        ShowBox(Box{.title = profile ? "Couldn't rename it" : "Couldn't make it",
+        ShowBox(Box{.title = profile ? "Couldn't rename the profile" : "Couldn't create the profile",
                     .lines = {error + "."},
                     .options = {"OK"},
                     .cancel = 0});
@@ -1170,10 +1172,10 @@ void SettingsScreen::SetCategory(Category category) {
 
 void SettingsScreen::AskSdkPage() {
     // every time: nothing leads there without it
-    ShowBox(Box{.title = "THE SDK'S OWN SETTINGS",
-                .lines = {"These are the recompiler's low-level settings, for testing and troubleshooting. "
-                          "Some can stop band3 starting, or break the picture or the sound. Reset puts a "
-                          "setting back."},
+    ShowBox(Box{.title = "SDK SETTINGS",
+                .lines = {"These are low-level settings for testing and troubleshooting. Some can "
+                          "stop band3 from starting, or break the picture or sound. Use Reset to "
+                          "restore a setting."},
                 .options = {"Show them", "Back"},
                 .cancel = 1,
                 .chosen = [this](int choice) {
@@ -1281,7 +1283,7 @@ void SettingsScreen::Leave(After after) {
         std::string reason = result.error;
         while (!reason.empty() && (reason.back() == '.' || reason.back() == ' ')) reason.pop_back();
         ShowBox(Box{.title = "Couldn't save your settings",
-                    .lines = {reason + ".", "Your changes still apply until band3 closes."},
+                    .lines = {reason + ".", "Your changes will apply until you close band3."},
                     .options = {"Try again", "Keep for this session", "Cancel"},
                     .cancel = 2,
                     .chosen = [this, after, reason](int choice) {
@@ -1312,7 +1314,7 @@ void SettingsScreen::Leave(After after) {
     if (waiting.size() > 6) list += " and " + std::to_string(waiting.size() - 6) + " more";
     Box box{.title = waiting.size() == 1 ? "1 change needs a restart"
                                          : std::to_string(waiting.size()) + " changes need a restart",
-            .lines = {list + ".", "They're saved, and apply when band3 starts again."},
+            .lines = {list + ".", "Your changes are saved. Restart band3 to apply them."},
             .options = {"Later, at the next start"},
             .cancel = 0,
             .chosen = [this, after](int choice) {
@@ -1341,7 +1343,7 @@ void SettingsScreen::TakeFolderPick() {
     if (answer->target == kSaveImportPick) {
         if (!answer->error.empty()) {
             REXLOG_WARN("Launcher: the file dialog failed: {}", answer->error);
-            Note("The file window didn't open: " + answer->error, color::kBad);
+            Note("The file window couldn't be opened: " + answer->error, color::kBad);
         } else if (answer->folder) {
             save_import_.Picked(rex::to_path(*answer->folder));
         }
@@ -1350,7 +1352,7 @@ void SettingsScreen::TakeFolderPick() {
     if (answer->target == kContentImportPickFolder || answer->target == kContentImportPickFile) {
         if (!answer->error.empty()) {
             REXLOG_WARN("Content import: picker failed: {}", answer->error);
-            Note("The picker window didn't open: " + answer->error, color::kBad);
+            Note("The picker window couldn't be opened: " + answer->error, color::kBad);
         } else if (answer->folder) {
             content_import_.Picked(rex::to_path(*answer->folder));
         }
@@ -1358,7 +1360,7 @@ void SettingsScreen::TakeFolderPick() {
     }
     if (!answer->error.empty()) {
         REXLOG_WARN("Launcher: the folder dialog failed: {}", answer->error);
-        problems_[answer->target] = "The folder window didn't open: " + answer->error;
+        problems_[answer->target] = "The folder window couldn't be opened: " + answer->error;
         return;
     }
     if (!answer->folder) return;
@@ -1524,7 +1526,7 @@ void SettingsScreen::DrawStrip(ImDrawList* dl) {
         status = "Not saved: " + *kept_unsaved_;
         status_color = color::kBad;
     } else if (model_.HasUnsavedChanges()) {
-        status = "Saves as you leave";
+        status = "Saves when you leave";
         status_color = IM_COL32(233, 227, 160, 255);
     } else {
         status = "All changes saved";
@@ -1667,8 +1669,9 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         if (sections_.empty()) {
             float py = top + kSearchHeight + 18;
             Paragraph(dl,
-                      search_->empty() ? "Type part of a setting's name or what it does."
-                                       : "Nothing matches. Try another word, like \"delay\" or \"video\".",
+                      search_->empty() ? "Search by setting name or what it does."
+                                       : "No matching settings. Try another word, like \"delay\" "
+                                         "or \"video\".",
                       kRowsLeft + 20, py, kRowsRight - kRowsLeft - 40, color::kMuted);
         }
     }
@@ -1806,7 +1809,7 @@ void SettingsScreen::DrawPanel(ImDrawList* dl) {
     } else if (const Row* row = SelectedRow()) {
         DrawRowDetail(dl, *row, kBodyLeft, y, kBodyWidth);
     } else if (search_) {
-        Paragraph(dl, "Search finds a setting in any category by its name or what it does.", kBodyLeft, y,
+        Paragraph(dl, "Search every category by setting name or what it does.", kBodyLeft, y,
                   kBodyWidth, kBodyText);
     }
     dl->PopClipRect();
@@ -1857,7 +1860,7 @@ void SettingsScreen::DrawCategoryDetail(ImDrawList* dl, float x, float& y, float
         }
     }
     if (changed.empty()) {
-        Paragraph(dl, "Everything here is at its default.", x, y, width, color::kMuted);
+        Paragraph(dl, "All settings here are at their defaults.", x, y, width, color::kMuted);
         return;
     }
     PaintText(dl, At(x, y), kCaps(text::kBody), color::kChanged,
@@ -1895,57 +1898,54 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                                            : std::string(row.setting->about);
         break;
     case RowKind::kMicSlot:
-        about = "The microphone singer " + std::to_string(row.index + 1) +
-                " uses. Select it to list the microphones on this PC.";
+        about = "Choose the microphone for singer " + std::to_string(row.index + 1) +
+                ".";
         break;
     case RowKind::kLagType:
-        about = "Extra delay the game allows " + row.label +
-                " controllers, in milliseconds, for one that lags behind the rest. Game's own keeps "
-                "its built-in delay.";
+        about = "Set the extra delay for " + row.label +
+                " controllers, in milliseconds. Choose Game's own to keep the game's built-in delay.";
         break;
     case RowKind::kControl:
         switch (row.control) {
         case Control::kSettingsFile:
-            about = "Every setting here is saved to " +
+            about = "Your settings are saved in " +
                     (host_.config_path ? rex::path_to_utf8(host_.config_path()) : std::string("band3.toml")) +
-                    ". Select it to open its folder.";
+                    ". Select this to open its folder.";
             break;
         case Control::kLowestDelay: {
             const double hz = DisplayRefreshRate(host_.native_window ? host_.native_window() : nullptr);
-            about = "Sets the rows above for the least delay this display allows: a frame rate cap of " +
+            about = "Set the options above for the lowest delay on this display: a frame rate cap of " +
                     LowestLatencyCap(hz) +
                     (LowestLatencyPacingOff(hz) ? ", with smooth frame pacing off." : ".") +
-                    " If the FPS counter's game rate falls short of the cap, lower it.";
+                    " If the FPS counter's game rate stays below the cap, choose a lower one.";
             break;
         }
         case Control::kTestControllers:
-            about = "Each controller, instrument and MIDI device band3 finds, and a live view of its "
-                    "buttons as you press them.";
+            about = "See every controller, instrument and MIDI device connected, and test their "
+                    "buttons.";
             break;
         case Control::kVideosList:
-            about = "Every song and its music video: find one, sync it with the song, or change its "
-                    "offset.";
+            about = "Find music videos for your songs, sync them, and adjust their offsets.";
             break;
         case Control::kCharactersList:
-            about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
-                    "want appearing in the game.";
+            about = "Hide characters added by Rock Band 3 Deluxe or your custom folder.";
             break;
         case Control::kPartyItems:
-            about = "Which menu items party mode hides: main menu buttons, entries in the players' "
-                    "Start menus, and the song pause's Quit and Restart. Kept for next time.";
+            about = "Choose what party mode hides: main menu buttons, entries in players' Start "
+                    "menus, and Quit and Restart in the song pause menu.";
             break;
         case Control::kProfile:
-            about = row.label + "'s band, career and characters are in a save of its own. Press A to "
-                    "rename or delete it. Players pick a profile with Sign In when they join, and "
-                    "change it from the pause menu's Profiles.";
+            about = row.label + "'s band, career and characters are saved separately. Select this "
+                                "to rename or delete the profile. To switch profiles, choose Sign "
+                                "In when you join, or Profiles in the pause menu.";
             break;
         case Control::kNewProfile:
-            about = "Adds a profile with a save of its own, for another player's band and career. "
-                    "Players can also make one as they sign in.";
+            about = "Create a profile with its own save, for another player's band and career. "
+                    "Players can also create one when they sign in.";
             break;
         case Control::kGoBack:
-            about = "Puts back the build band3 had before its last update, and restarts band3 on it. "
-                    "The build you have now is kept, so you can switch back to it here.";
+            about = "Restore the build from before the last update, and restart band3. Your "
+                    "current build is kept, so you can switch back to it here.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
@@ -1958,39 +1958,39 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kCloneHeroPause: about = content_import_.CloneHeroPauseAbout(); break;
         case Control::kCloneHeroRebuild: about = content_import_.CloneHeroRebuildAbout(); break;
         case Control::kSdkSettings:
-            about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
-                    "They save as these do: only what you change.";
+            about = "Open the SDK's low-level settings and key binds, for testing and "
+                    "troubleshooting. Changes are saved like any other setting.";
             break;
-        case Control::kLightsDevice: about = "Which Stage Kit the rows below test. All kits tests every one."; break;
-        case Control::kLightsCheck: about = "Lights each colour in turn, then turns them off."; break;
+        case Control::kLightsDevice: about = "Choose which Stage Kit to test, or all of them."; break;
+        case Control::kLightsCheck: about = "Light each colour in turn, then turn them off."; break;
         case Control::kLightsHold:
-            about = "How long Colour check holds each colour: long enough to place the kits, if you like. Select "
-                    "All off to stop it early.";
+            about = "Set how long Colour check holds each colour. Choose All off to stop it early.";
             break;
-        case Control::kFog: about = "Runs the fog machine, or stops it."; break;
-        case Control::kStrobe: about = "The strobe, at a speed, now."; break;
-        case Control::kLightsColour: about = "The colour the LED and Pattern rows light."; break;
-        case Control::kLeds: about = "Lights one LED in the LED colour. Left and right move along."; break;
-        case Control::kPattern: about = "Lights a pattern of LEDs in the LED colour."; break;
-        case Control::kChase: about = "Odd and even LEDs in turn, in red, green and blue, then off."; break;
-        case Control::kLightsOff: about = "Turns every light, the strobe and the fog off."; break;
+        case Control::kFog: about = "Turn the fog machine on or off."; break;
+        case Control::kStrobe: about = "Turn on the strobe and choose its speed."; break;
+        case Control::kLightsColour: about = "Choose the colour for the LED and Pattern rows."; break;
+        case Control::kLeds: about = "Light one LED. Press Left or Right to move along."; break;
+        case Control::kPattern: about = "Light a pattern of LEDs in the LED colour."; break;
+        case Control::kChase: about = "Alternate odd and even LEDs in red, green and blue, then "
+                                      "turn them off."; break;
+        case Control::kLightsOff: about = "Turn off every light, the strobe and the fog."; break;
         case Control::kListenBrainzCheck:
-            about = "Asks ListenBrainz whether the token above is right, and whose account it's for.";
+            about = "Check that the token above is valid, and which account it belongs to.";
             break;
         case Control::kRoomsCheck:
-            about = "Connects to the Rooms server above and times a few round trips to it, without logging in: "
-                    "your ping to it, and band3-rooms' version. Friends joining you each have their own ping to it. "
-                    "This tests Rooms only: GoCentral (leaderboards, battles) has its own test.";
+            about = "Test the connection to the Rooms server above, and show your ping and the "
+                    "server's version. Friends who join you have their own ping. To test "
+                    "leaderboards and battles, use the GoCentral test instead.";
             break;
         case Control::kGoCentralCheck:
-            about = "Asks the GoCentral server above for a connection, as the game does first, and times its "
-                    "answer, without logging in. When you play, Rock Central signs in with player 1's profile "
-                    "name, which can't be \"User\".";
+            about = "Test the connection to the GoCentral server above, and show your ping. This "
+                    "doesn't test signing in, which uses player 1's profile name. The name can't "
+                    "be \"User\".";
             break;
         case Control::kRequestsBot:
-            about = "The band3-bot this game takes song requests from. Select it to pair with one "
-                    "found on your network: it shows a code to type in Discord as /pair <code>. "
-                    "Select it again to unpair.";
+            about = "Pair with a band3-bot on your network to take song requests from Discord. "
+                    "You'll get a code to enter in Discord as /pair <code>. Select this again to "
+                    "unpair.";
             break;
         }
         break;
@@ -2039,23 +2039,24 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         using Pairing = requests::Status::Pairing;
         const requests::Status s = requests::Current();
         switch (s.pairing) {
-        case Pairing::kStarting: chip("Asking " + s.pairing_bot + " for a code", ChipKind::kInfo); break;
+        case Pairing::kStarting: chip("Getting a code from " + s.pairing_bot, ChipKind::kInfo); break;
         case Pairing::kWaiting:
             chip("Code " + s.code, ChipKind::kInfo);
-            note("Type /pair " + s.code + " in Discord to pair with " + s.pairing_bot +
-                     ". This updates by itself; the code lasts 5 minutes. Select the row to stop.",
+            note("Enter /pair " + s.code + " in Discord to pair with " + s.pairing_bot +
+                     ". The code lasts 5 minutes. Select this again to cancel.",
                  color::kInfo);
             break;
         case Pairing::kPaired: chip("Paired with " + s.pairing_bot, ChipKind::kGood); break;
         case Pairing::kExpired:
-            note("The code ran out, or was typed wrong too many times. Select the row for a new one.",
+            note("The code expired or was entered incorrectly too many times. Select this for a "
+                 "new one.",
                  color::kWarn);
             break;
         case Pairing::kFailed: note(s.pairing_error, color::kBad); break;
         case Pairing::kIdle: break;
         }
         if (s.paired) {
-            std::string line = "Takes requests from " + (s.bot_name.empty() ? std::string("the bot") : s.bot_name) +
+            std::string line = "Taking requests from " + (s.bot_name.empty() ? std::string("the bot") : s.bot_name) +
                                " at " + s.server + ". ";
             if (s.last_contact) {
                 const int64_t ago = std::chrono::duration_cast<std::chrono::seconds>(
@@ -2065,7 +2066,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 line += ago < 90 ? "Last heard from " + std::to_string(std::max<int64_t>(ago, 0)) + " s ago."
                                  : "Last heard from " + std::to_string(ago / 60) + " min ago.";
             } else {
-                line += "Not heard from yet: band3 asks once the game is running.";
+                line += "Start the game to connect.";
             }
             y += 8;
             Paragraph(dl, line, x, y, width, color::kMuted);
@@ -2080,8 +2081,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                           width - 14, color::kMuted);
             }
         } else if (!s.paired) {
-            note("No request bots found yet. band3 looks while this page shows; one it can't find can be "
-                 "typed in as the Bot address.",
+            note("Looking for request bots on your network... If yours isn't found, enter its "
+                 "address in Bot address.",
                  color::kMuted);
         }
     }
@@ -2094,33 +2095,34 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         if (!s.note.empty()) note(s.note, color::kWarn);
         if (host_.where == Where::kInGame && !model_.ReadOnly(cvar) &&
             (model_.NextStartOnly(cvar) || model_.WaitsForNextStart(cvar))) {
-            chip("Applies when band3 restarts", ChipKind::kInfo);
+            chip("Restart band3 to apply", ChipKind::kInfo);
         }
         // the SDK's settings read only as band3 starts: the launcher's Play
         // doesn't start it again, so they wait for the next time it does
         if (host_.where == Where::kLauncher && IsSdkRow(s) && !model_.ReadOnly(cvar)) {
             if (const CvarFacts* facts = model_.Facts(cvar); facts && facts->lifecycle == Lifecycle::kInitOnly) {
-                chip("Applies the next time band3 starts", ChipKind::kInfo);
+                chip("Applies at the next start", ChipKind::kInfo);
             }
         }
         const bool list = s.widget == Widget::kKeyList;
         if ((s.widget == Widget::kKey || list) && row.kind == RowKind::kSetting) {
             if (Capturing(row) && list) {
                 chip("Press a key to add or remove it", ChipKind::kInfo);
-                note(std::string("Any key, Escape too, with Shift, Ctrl or Alt held if it's for them: one in the "
-                                 "list comes out, one that isn't goes in. ") +
+                note(std::string("Press any key, including Escape, with Shift, Ctrl or Alt if you "
+                                 "want. Press a key already in the list to remove it. ") +
                          (keyboard_hints_ ? "Click to cancel." : "Press B or click to cancel."),
                      color::kInfo);
             } else if (Capturing(row)) {
-                chip("Press the key for it", ChipKind::kInfo);
-                note(keyboard_hints_ ? "Any key, Escape too. Click to cancel."
-                                     : "Any key on the keyboard, Escape too. Press B or click to cancel.",
+                chip("Press a key", ChipKind::kInfo);
+                note(keyboard_hints_ ? "Press any key, including Escape. Click to cancel."
+                                     : "Press any key on the keyboard, including Escape. Press B "
+                                       "or click to cancel.",
                      color::kInfo);
             } else if (!Locked(row)) {
                 y += 8;
                 Paragraph(dl,
-                          list ? (keyboard_hints_ ? "Press Enter, then a key to add to the list or take out of it."
-                                                  : "Press A, then a key to add to the list or take out of it.")
+                          list ? (keyboard_hints_ ? "Press Enter, then a key to add or remove."
+                                                  : "Press A, then a key to add or remove.")
                                : (keyboard_hints_ ? "Press Enter, then the key to use." : "Press A, then the key to use."),
                           x, y, width, color::kMuted);
             }
@@ -2133,20 +2135,20 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 for (size_t i = first; i < end; i++) {
                     names += (i == first ? "" : i + 1 == end ? " and " : ", ") + model_.Label(*same[i].setting);
                 }
-                note(same[first].key + " is also " + names + "'s key: pressing it does both.", color::kWarn);
+                note(same[first].key + " is also used for " + names + ".", color::kWarn);
                 first = end;
             }
         }
         if (host_.where == Where::kLauncher &&
             ((cvar == "input_backend" && input::InputBackendChanged()) ||
              (cvar == "renderer" && model_.RendererNeedsRestart()))) {
-            chip("Play restarts band3 for this", ChipKind::kInfo);
+            chip("Restarts band3 when you press Play", ChipKind::kInfo);
         }
         if (cvar == "game_data_root" && !model_.ReadOnly(cvar)) {
             if (check_.ok) {
                 chip("Rock Band 3 found here", ChipKind::kGood);
             } else {
-                note(checked_root_.empty() ? std::string("No folder chosen yet: select this row to find Rock Band 3.")
+                note(checked_root_.empty() ? std::string("No folder chosen. Select this to find Rock Band 3.")
                                            : DescribeCheck(check_),
                      color::kBad);
             }
@@ -2154,8 +2156,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         if (s.widget == Widget::kLastfmAccount) {
             using State = scrobble::LastfmSignIn::State;
             if (scrobble::CurrentLastfmSignIn().state == State::kWaiting) {
-                note("Allow band3 on the page that opened in your browser; this updates by itself. If no "
-                     "page opened, its address is in band3's log. Select the row to stop.",
+                note("Allow access on the page that opened in your browser. If no page opened, "
+                     "copy its address from band3's log. Select this again to cancel.",
                      color::kInfo);
             }
             if (lastfm_problem_) {
@@ -2175,16 +2177,16 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 chip("On: " + hotspot.name + (hotspot.address.empty() ? "" : ", this PC at " + hotspot.address),
                      ChipKind::kGood);
                 if (hotspot.link_local) {
-                    note("Windows hands out no addresses on it, so a kit that joins picks its own: Pico W "
-                         "firmware with link-local (AutoIP) addressing does. Phones may not stay on it.",
+                    note("Stage Kits need Pico W firmware with link-local (AutoIP) addressing to "
+                         "join this hotspot. Phones may not stay connected.",
                          color::kWarn);
                 }
 #else
                 chip("On: " + hotspot.name + (hotspot.address.empty() ? "" : ", this Deck at " + hotspot.address),
                      ChipKind::kGood);
                 if (hotspot.link_local) {
-                    note("SteamOS has no DHCP server for it (dnsmasq), so a kit that joins picks its own "
-                         "address: Pico W firmware with link-local (AutoIP) addressing does.",
+                    note("Stage Kits need Pico W firmware with link-local (AutoIP) addressing to "
+                         "join this hotspot, because dnsmasq isn't installed.",
                          color::kWarn);
                 }
 #endif
@@ -2269,8 +2271,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             const std::vector<lights::DeviceRow> devices = lights::Devices();
             y += 12;
             if (devices.empty()) {
-                Paragraph(dl, "No Stage Kits found yet. Plug one into this PC, or switch on a Pico W kit on this "
-                              "network.",
+                Paragraph(dl, "No Stage Kits found. Plug one into this PC, or turn on a Pico W "
+                              "kit on this network.",
                           x, y, width, color::kMuted);
             }
             for (const lights::DeviceRow& d : devices) {
@@ -2322,8 +2324,8 @@ void SettingsScreen::DrawKeyboard(ImDrawList* dl, float x, float& y, float width
     const OnScreenKeyboard::Result result = DrawKeyboardPanel(
         dl, Page{origin_, scale_}, keyboard_,
         KeyboardPanel{.heading = heading,
-                      .hint = typing_->search ? "Results update as you type. Done goes to them."
-                                              : "A keyboard plugged in types too.",
+                      .hint = typing_->search ? "Choose Done to go to the results."
+                                              : "You can also type on a keyboard.",
                       .secret = typing_->secret,
                       .x = x,
                       .y = y,

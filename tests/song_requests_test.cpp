@@ -78,7 +78,7 @@ TEST_CASE("requests: pairing") {
     CHECK(ParsePairFinish(200, R"({"state":"paired"})").state == PairFinish::State::kFailed);
     const PairFinish failed = ParsePairFinish(500, "oops");
     CHECK(failed.state == PairFinish::State::kFailed);
-    CHECK(failed.error == "the bot answered 500");
+    CHECK(failed.error == "the bot returned error 500");
 }
 
 TEST_CASE("requests: a poll's answer") {
