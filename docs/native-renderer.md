@@ -68,8 +68,8 @@ In Settings > Display and Settings > Graphics:
 - **Animated highway** (`native_animated_gems`, off): draws the glass of the notes as moving
   plasma in each note's own colour, which also lights the track round the note. It covers
   guitar, bass, keys and drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems.
-  Long notes' tails are plasma too, brighter while held. Hits light the track, lights pass over
-  the notes' metal, and energy runs along the track in overdrive.
+  Long notes' tails are plasma too, and two strands winding round each other while held. Hits light
+  the track, lights pass over the notes' metal, and energy runs along the track in overdrive.
 - **Highway bloom** (`native_track_bloom`, off): the light of notes, tails, hits and overdrive
   glows past their edges. The game's own bloom covers only the venue.
 - **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel

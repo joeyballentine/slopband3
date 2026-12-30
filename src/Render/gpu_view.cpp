@@ -7060,7 +7060,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             p.target = {float(width), float(height), 1.0f / float(width), 1.0f / float(height)};
             p.mode = {0, 0, 1, 0};
             for (const auto& [light, strength] :
-                 {std::pair{track_bloom.tight, 0.15f}, std::pair{track_bloom.wide, 0.27f}}) {
+                 {std::pair{track_bloom.tight, 0.12f}, std::pair{track_bloom.wide, 0.08f}}) {
                 const SDL_GPUTextureSamplerBinding tb{light, linear_sampler};
                 SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
                 p.taps[0] = {0, 0, strength, 0};

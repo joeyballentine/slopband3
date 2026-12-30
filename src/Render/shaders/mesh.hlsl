@@ -256,6 +256,10 @@ PixelIn VSMain(VertexIn v) {
     o.wpos = wp;
     o.depth = clip.w;
     o.ao_sh = AoShVertex(vs_shade, wp, wn, wd, v.color);
+    // a note's pattern (gem.hlsli's `place`): one spot for the whole note, and
+    // another for the next one
+    if ((vs_shade.flags.x & kShadeGem) != 0u && !mapped)
+        wu = 40.0 * sin(world_m[3].xyx * float3(2.3, 0.9, 1.1) + world_m[3].yxy * float3(1.7, 3.1, 0.6));
     o.tan = wu;
     o.bitan = mapped ? Bitangent(wn, wu, v.tan.w) : float3(0, 0, 0);
     o.light_diffuse = float3(0, 0, 0);
@@ -534,7 +538,7 @@ float4 PSMain(PixelIn i) : SV_Target0 {
         c.a = a;
     } else {
         c.rgb = AnimatedGem(gem_kind, c.rgb, colour, i.uv, fwidth(i.uv), normalize(i.nrm),
-                            i.wpos - ps_shade.eye.xyz, gem_seconds, light_only);
+                            i.wpos - ps_shade.eye.xyz, i.tan, gem_seconds, light_only);
     }
 #endif
     return FinishMesh(c, transmit);

@@ -438,7 +438,8 @@ REXCVAR_DEFINE_BOOL(native_animated_gems, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): draw the glass of the notes as "
     "moving plasma in each note's own colour, which also lights the track round it: guitar, bass, "
     "keys and drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems. Long notes' "
-    "tails too, brighter while held. Hits light the track, lights pass over the notes' metal, and "
+    "tails too, two strands winding round each other while held. Hits light the "
+    "track, lights pass over the notes' metal, and "
     "energy runs along the track in overdrive. Not how the game looks. Applies from the next frame");
 
 REXCVAR_DEFINE_BOOL(native_track_bloom, false, "Band3/Graphics/Native",
