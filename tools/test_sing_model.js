@@ -89,6 +89,27 @@ test('a slide holds its word and bends its tube', () => {
     [[300, 62], [600, 62], [600, 64], [900, 64], [900, 65], [1200, 65]]);
 });
 
+// every letter 10 px wide
+const wide = (text) => text.length * 10;
+
+test('each word stands under its note, hyphenated where it goes on', () => {
+  const row = M.wordRow([sliding], 0.5, wide);
+  assert.deepStrictEqual(row.map((w) => [w.text, w.x, w.size]), [['Hel-', 0, 1], ['lo', 150, 1], ['you', 750, 1]]);
+  assert.deepStrictEqual([row[1].start_ms, row[1].end_ms], [300, 1200]);
+});
+
+test('no word of a quick phrase is lost or covers another', () => {
+  const quick = (at) => phrase(at, at + 400, ['one', 'two', 'three', 'four'].map((t, i) => note(at + i * 100, at + i * 100 + 90, 60, t)));
+  const row = M.wordRow([quick(0), quick(400), quick(2000)], 0.4, wide);
+  assert.deepStrictEqual(row.map((w) => w.text).join(' '), 'one two three four one two three four one two three four');
+  for (let i = 1; i < row.length; i++) {
+    assert.ok(row[i].x >= row[i - 1].x + wide(row[i - 1].text) * row[i - 1].size, `${i} covers the one before`);
+  }
+  // with room again, they're back at their notes and full size
+  assert.strictEqual(row[8].x, 800);
+  assert.strictEqual(row[8].size, 1);
+});
+
 test('the pitch asked for is the note under way, none between notes or for speech', () => {
   assert.strictEqual(M.pitchAt([sliding], 100), 60);
   assert.strictEqual(M.pitchAt([sliding], 700), 64);

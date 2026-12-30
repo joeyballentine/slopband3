@@ -656,7 +656,8 @@ std::string Party(const Request& request, Endpoint endpoint, const std::string& 
     }
 }
 
-// What HTTPS serves: the page to sing on and what it asks, and nothing else.
+// What HTTPS serves: the page to sing on, what it asks and its stylesheet, and
+// nothing else.
 // Plain HTTP serves only the page, which leads here.
 std::string Sing(const Request& request) {
     constexpr std::string_view kScript = "text/javascript; charset=utf-8";
@@ -675,6 +676,8 @@ std::string Sing(const Request& request) {
             return reply(200, kScript, kSingModel);
         case Endpoint::kSingCapture:
             return reply(200, kScript, kSingCapture);
+        case Endpoint::kPartyStyle:
+            return reply(200, "text/css; charset=utf-8", kPartyStyle);
         case Endpoint::kSingNotes: {
             const auto words = WordsOf(route.argument);
             if (!words) return reply(503, kText, "The game is busy, try again");

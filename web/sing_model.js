@@ -4,6 +4,11 @@
 "use strict";
 
 var SingModel = (function () {
+  // The device's time in ms, the same on the page and in its worker. Not
+  // performance.timeOrigin + performance.now(): that stands still while a phone
+  // sleeps, so a worker started later would be ahead of the page.
+  const now = () => Date.now();
+
   // A clock this far out has jumped (a restart, a seek); nearer, it eases over
   const JUMP_MS = 150;
   const CLOCK_WINDOW_MS = 2000;
@@ -83,6 +88,32 @@ var SingModel = (function () {
       if (n.slide && out.length) out[out.length - 1].points.push(...points);
       else out.push({spoken: n.spoken, points});
     }
+    return out;
+  }
+
+  // The words of all the phrases in one row, each under its note as the game has
+  // them: {text, x, size, start_ms, end_ms}, x in px from the song's start.
+  // `width(text)` is a text's at size 1. One that would run into the last is
+  // moved along, and a phrase too quick for its words has them smaller.
+  function wordRow(phrases, pxPerMs, width) {
+    const SMALLEST = 0.6;
+    const space = width(" ");
+    const rows = phrases.map((p) => words(p).map((w) => {
+      const text = w.join ? w.text + "-" : w.text;
+      return {text, wide: width(text) + space, start_ms: w.start_ms, end_ms: w.end_ms};
+    })).filter((row) => row.length);
+    const out = [];
+    let free = -Infinity;
+    rows.forEach((row, i) => {
+      const next = rows[i + 1];
+      const room = next ? (next[0].start_ms - row[0].start_ms) * pxPerMs : Infinity;
+      const size = Math.max(SMALLEST, Math.min(1, room / row.reduce((sum, w) => sum + w.wide, 0)));
+      for (const w of row) {
+        const x = Math.max(free, w.start_ms * pxPerMs);
+        free = x + w.wide * size;
+        out.push({text: w.text, x, size, start_ms: w.start_ms, end_ms: w.end_ms});
+      }
+    });
     return out;
   }
 
@@ -177,7 +208,7 @@ var SingModel = (function () {
     }
   }
 
-  return {SongClock, toSing, phraseAt, words, tubes, pitchAt, fold, range, PitchDetector};
+  return {now, wordRow, SongClock, toSing, phraseAt, words, tubes, pitchAt, fold, range, PitchDetector};
 })();
 
 if (typeof module !== "undefined") module.exports = SingModel;

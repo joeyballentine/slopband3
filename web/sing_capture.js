@@ -44,7 +44,7 @@ if (typeof registerProcessor !== "undefined") {
   // a pitch is of the middle of what the detector holds, and of its last block
   const PITCH_AGE_MS = 30;
 
-  const now = () => performance.timeOrigin + performance.now();
+  const now = SingModel.now;
   let session = null;  // {token, rate, latency}, once the page has joined
   let detector = null;
   let pending = [];

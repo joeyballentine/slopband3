@@ -3,115 +3,108 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#02041a">
+<meta name="theme-color" content="#050a2c">
 <title>Rock Band microphone</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/party/style.css">
 <style>
-/* after the party queue's pages (party.css), which HTTPS doesn't serve */
-:root {
-  color-scheme: dark;
-  --deep: #02041a; --navy: #050a2c; --text: #f2f2f2; --muted: #a3aabb;
-  --yellow: #e6dc1f; --on-yellow: #17170a; --hair: rgba(255, 255, 255, .14);
-  --lead: #57c1ff; --harm2: #ff9d3b; --harm3: #d99a5b; --part: var(--lead);
-  --caps: 800 16px/1.15 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
+/* the game's colours for its vocal parts, and for a word being sung */
+:root { --lead: #1fb0f2; --harm2: #e0692c; --harm3: #d0a05a; --part: var(--lead); --sung: #22e6a3; }
 [data-part=lead] { --part: var(--lead); }
 [data-part=harm2] { --part: var(--harm2); }
 [data-part=harm3] { --part: var(--harm3); }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html { background: var(--deep); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body {
-  margin: 0; min-height: 100dvh; color: var(--text); background: linear-gradient(var(--navy), var(--deep));
-  font: 600 17px/1.4 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
-}
-h1 { font: var(--caps); font-size: 28px; text-transform: uppercase; margin: 0 0 14px; text-wrap: balance; }
-p { margin: 0 0 14px; }
-.muted { color: var(--muted); }
-a { color: #9fd0ff; }
-button, .go {
-  display: block; border: solid rgba(255, 255, 255, .75); border-width: 2px 0; padding: 12px 18px; min-height: 52px;
-  background: var(--yellow); color: var(--on-yellow); font: var(--caps); text-transform: uppercase; text-decoration: none;
-  text-align: center; cursor: pointer; touch-action: manipulation;
-}
-button.plain { background: #141a3c; color: var(--text); border: 1px solid #38426f; border-radius: 3px; font-size: 14px; }
-:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+body { -webkit-user-select: none; user-select: none; }
 
-.sheet {
-  max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center;
-  padding: 24px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+/* the menus' box, from the queue's page */
+.box h1 { font-size: 26px; }
+.box button, .box .go { display: block; width: 100%; font-size: 20px; margin-top: 8px; }
+.box button[data-part] {
+  min-height: 64px; padding: 10px 14px; text-align: left; color: var(--text); background: linear-gradient(#1a2146, #111737);
+  border: solid #38426f; border-width: 1px 1px 1px 8px; border-left-color: var(--part);
 }
-#pick button {
-  width: 100%; margin-bottom: 14px; min-height: 92px; font-size: 24px; text-align: left; border: 0; border-left: 10px solid var(--part);
-  background: #101636; color: var(--text);
+.box button.yours { background: var(--bar); color: var(--on-yellow); border-color: rgba(255, 255, 255, .75); border-left-color: var(--part); }
+.box small { display: block; margin-top: 3px; font: 600 14px/1.3 Montserrat, system-ui, sans-serif; text-transform: none; color: var(--muted); }
+.box .yours small { color: inherit; }
+.box p#problem { color: var(--devil); margin: 12px 0 0; }
+.box #back { display: block; padding: 14px 0 4px; }
+.go {
+  border: solid rgba(255, 255, 255, .75); border-width: 2px 0; padding: 14px 16px; background: var(--bar); color: var(--on-yellow);
+  font: var(--caps); text-transform: uppercase; text-align: center; text-decoration: none;
 }
-#pick button small { display: block; font-size: 14px; color: var(--muted); text-transform: none; font-weight: 600; margin-top: 4px; }
-#pick button.yours { background: var(--yellow); color: var(--on-yellow); border-left-color: var(--on-yellow); }
-#pick button.yours small { color: inherit; }
-#problem { color: #ff9a8f; min-height: 1.4em; margin: 6px 0; }
 
 #stage {
-  height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: none; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 6fr) minmax(190px, 5fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-header { display: flex; gap: 6px; padding: 10px 10px 8px; }
-header button { flex: 1; min-height: 48px; padding: 6px; }
-header button[aria-pressed=true] { background: var(--part); color: #06101c; border-color: transparent; }
-#stop { flex: 0 0 auto; padding: 6px 14px; }
-#song { grid-column: 1 / -1; padding: 0 12px 8px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view { position: relative; min-height: 0; border: solid var(--hair); border-width: 1px 0; background: #03061c; }
+#top { background: linear-gradient(#0b0f30, #04051a); }
+#top .bar { max-width: none; margin: 0; padding: 8px 12px 0; }
+#song { min-width: 0; }
+#song > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#title { font: var(--caps); font-size: 17px; text-transform: uppercase; }
+#top .tabs { padding: 4px 0 0; }
+#top .tabs button { --fret: var(--part); }
+#view { position: relative; min-height: 0; border: solid #aeb2c0; border-width: 1px 0; background: rgba(2, 4, 20, .82); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #message {
-  position: absolute; inset: 0 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-  padding: 20px; text-align: center; font: var(--caps); font-size: 26px; background: rgba(3, 6, 28, .86); text-wrap: balance;
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  padding: 20px; text-align: center; font: var(--caps); font-size: 24px; text-transform: uppercase; background: rgba(2, 4, 26, .86); text-wrap: balance;
 }
 #words {
-  min-height: 218px; padding: 14px 14px 16px; text-align: center; font-weight: 800; line-height: 1.18;
-  display: flex; flex-direction: column; justify-content: center; gap: 12px;
+  padding: 12px 14px 16px; text-align: center; font-weight: 800; line-height: 1.18;
+  display: flex; flex-direction: column; justify-content: center; gap: 10px;
 }
-#now { font-size: 38px; }
-#now.long { font-size: 31px; }
-#now.longer { font-size: 25px; }
+#now { font-size: 34px; }
+#now.long { font-size: 28px; }
+#now.longer { font-size: 23px; }
 #now span {
-  color: transparent; background: linear-gradient(90deg, var(--part) var(--sung, 0%), var(--text) var(--sung, 0%));
+  color: transparent; background: linear-gradient(90deg, var(--sung) var(--at, 0%), var(--text) var(--at, 0%));
   -webkit-background-clip: text; background-clip: text;
 }
-#next { font-size: 21px; color: var(--muted); }
-#wait { color: var(--part); font-size: 20px; }
+#next { font-size: 19px; color: var(--muted); }
+#wait { color: var(--yellow); font-size: 20px; }
 @media (orientation: landscape) and (max-height: 560px) {
-  #stage { grid-template-columns: 3fr 2fr; grid-template-rows: auto minmax(0, 1fr); }
-  #top { grid-column: 1 / -1; display: flex; align-items: center; }
-  header { flex: 0 0 60%; }
-  #song { flex: 1; padding: 0 12px; }
-  #words { min-height: 0; }
+  #stage { grid-template-rows: auto minmax(0, 1fr) auto; }
+  #top { display: grid; grid-template-columns: 2fr 3fr; align-items: center; }
+  #top .bar { padding: 6px 12px; }
+  #top .tabs { padding: 0; }
+  #top .tabs button { min-height: 48px; padding: 5px 2px; }
+  #words { padding: 8px 14px; gap: 4px; }
+  #now, #now.long, #now.longer { font-size: 22px; }
+  #next { font-size: 15px; }
 }
 </style>
 </head>
 <body>
 
-<main id="warning" class="sheet" hidden>
-  <h1>Sing on this phone</h1>
-  <p>Your browser will say the connection isn't private. It's band3 on your own network.</p>
-  <p id="how"></p>
-  <a id="continue" class="go">Continue</a>
+<main id="warning" hidden>
+  <section class="box">
+    <h1>Sing on this phone</h1>
+    <p>Your browser will say the connection isn't private. It's Rock Band 3 on your own network.</p>
+    <p id="how"></p>
+    <a id="continue" class="go">Continue</a>
+  </section>
 </main>
 
-<main id="pick" class="sheet" hidden>
-  <h1>What are you singing?</h1>
-  <div id="parts"></div>
-  <p id="problem" role="alert"></p>
-  <a id="back" hidden>Song queue</a>
+<main id="pick" hidden>
+  <section class="box">
+    <h1>What are you singing?</h1>
+    <div id="parts"></div>
+    <p id="problem" role="alert"></p>
+    <a id="back" hidden>Song queue</a>
+  </section>
 </main>
 
 <main id="stage" hidden>
   <div id="top">
-    <header id="switch"></header>
-    <div id="song" class="muted"></div>
+    <div class="bar">
+      <div id="song"><div id="title"></div><div id="artist" class="muted"></div></div>
+      <button id="stop" class="danger end" type="button">Stop</button>
+    </div>
+    <div id="switch" class="bar tabs"></div>
   </div>
   <div id="view">
     <canvas id="lane"></canvas>
-    <div id="message" role="status" hidden><span></span><button class="plain" hidden></button></div>
+    <div id="message" role="status" hidden><span></span><button hidden></button></div>
   </div>
   <div id="words">
     <div id="wait"></div>
@@ -127,7 +120,7 @@ const $ = (id) => document.getElementById(id);
 const M = window.SingModel;
 const PARTS = {lead: "Lead", harm2: "Harmony 2", harm3: "Harmony 3"};
 const hash = new URLSearchParams(location.hash.slice(1));
-const now = () => performance.timeOrigin + performance.now();
+const now = M.now;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // a secure page is the only kind a browser gives the microphone
@@ -293,6 +286,8 @@ function stop(problem) {
   if (token) ask({do: "leave"}).catch(() => {});
   token = "";
   part = null;
+  clock.reset();
+  trail = [];
   closeMicrophone();
   if (lock) lock.release().catch(() => {});
   lock = null;
@@ -356,21 +351,13 @@ async function pickLoop() {
 }
 
 function drawSwitch() {
-  const leave = document.createElement("button");
-  leave.type = "button";
-  leave.id = "stop";
-  leave.className = "plain";
-  leave.textContent = "Stop";
-  leave.onclick = () => stop();
   $("switch").replaceChildren(...Object.keys(PARTS).map((name) => {
     const b = partButton(name, () => name !== part && changePart(name));
-    b.className = "plain";
-    b.textContent = PARTS[name].replace("Harmony", "Harm");
-    b.setAttribute("aria-label", PARTS[name]);
     b.setAttribute("aria-pressed", name === part);
     return b;
-  }), leave);
+  }));
 }
+$("stop").onclick = () => stop();
 
 async function changePart(name) {
   if (joining) return;
@@ -400,12 +387,12 @@ function text(id, value) {
 
 // what keeps the notes from showing: [message, button, what it does]
 function trouble(song) {
-  if (lostAt && now() - lostAt > 1000) return ["Reconnecting"];
-  if (context && context.state !== "running") return ["The microphone is paused", "Resume", () => context.resume()];
+  if (lostAt && now() - lostAt > 1000) return ["Reconnecting\u2026"];
+  if (context && context.state !== "running") return ["Microphone paused", "Resume", () => context.resume()];
   if (!state.song) return ["Waiting for a song"];
-  if (song.problem === "nobody") return ["Nobody is on vocals"];
+  if (song.problem === "nobody") return ["Get ready to sing the next song"];
   if (song.problem === "solo") return ["The game has vocals on Solo", "Sing lead", () => changePart("lead")];
-  if (song.problem === "missing") return ["This song has no " + (part === "lead" ? "vocals" : PARTS[part])];
+  if (song.problem === "missing") return [part === "lead" ? "No vocals in this song" : "No " + PARTS[part] + " in this song"];
   if (state.paused) return ["Paused"];
   return null;
 }
@@ -431,16 +418,72 @@ function drawWords(phrases, ms) {
   for (const span of $("now").querySelectorAll("span")) {
     const w = span.word;
     const sung = Math.max(0, Math.min(1, (ms - w.start_ms) / Math.max(1, w.end_ms - w.start_ms)));
-    span.style.setProperty("--sung", (sung * 100).toFixed(0) + "%");
+    span.style.setProperty("--at", (sung * 100).toFixed(0) + "%");
   }
   const left = phrase ? phrase.start_ms - ms : 0;
   text("wait", left > 3000 ? Math.ceil(left / 1000) + " s" : "");
 }
 
+// The lane, after the game's vocal track: thin glowing tubes that come to a
+// line, each word under its note, and an arrow at the pitch being sung.
 const lane = $("lane").getContext("2d");
 let low = 54, high = 70;  // the pitches the lane's edges stand for
-const BEHIND_MS = 900, AHEAD_MS = 2600;
+const BEHIND_MS = 550, AHEAD_MS = 2450;
+const WORDS_PX = 38;
+const font = (px) => `600 ${px}px Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+const fontPx = (width) => width < 600 ? 16 : 20;
 
+let row = null, rowOf = null, rowWide = 0;  // M.wordRow, of these phrases at this width
+function wordsOf(phrases, width) {
+  if (rowOf !== phrases || rowWide !== width) {
+    lane.font = font(fontPx(width));
+    row = M.wordRow(phrases, width / (BEHIND_MS + AHEAD_MS), (t) => lane.measureText(t).width);
+    rowOf = phrases;
+    rowWide = width;
+  }
+  return row;
+}
+
+function drawTube(tube, x, y, thick, color, alpha) {
+  const last = tube.points.length - 1, wide = x(tube.points[last].ms) - x(tube.points[0].ms);
+  // the round ends stay within the note, so quick ones don't run together
+  const line = Math.min(thick, wide), inset = line / 2;
+  const path = new Path2D();
+  tube.points.forEach((p, i) => {
+    const at = x(p.ms) + (i === 0 ? inset : i === last ? -inset : 0);
+    if (i) path.lineTo(at, y(p.pitch)); else path.moveTo(at, y(p.pitch));
+  });
+  lane.strokeStyle = color;
+  lane.globalAlpha = alpha * 0.13;
+  for (const glow of [2, 4, 7, 10]) {
+    lane.lineWidth = line + glow;
+    lane.stroke(path);
+  }
+  lane.globalAlpha = alpha;
+  lane.lineWidth = line;
+  lane.stroke(path);
+  lane.globalAlpha = 1;
+}
+
+// `y`: the pitch being sung, or where it last was
+function drawArrow(line, y, singing) {
+  const shine = lane.createLinearGradient(0, y - 12, 0, y + 12);
+  shine.addColorStop(0, "#fff");
+  shine.addColorStop(0.5, "#c3c7d0");
+  shine.addColorStop(1, "#6d7080");
+  lane.globalAlpha = singing ? 1 : 0.45;
+  lane.fillStyle = shine;
+  lane.beginPath();
+  lane.moveTo(line, y);
+  lane.lineTo(line - 30, y - 12);
+  lane.lineTo(line - 22, y);
+  lane.lineTo(line - 30, y + 12);
+  lane.closePath();
+  lane.fill();
+  lane.globalAlpha = 1;
+}
+
+let arrow = null;  // the pitch it's at
 function drawLane(phrases, ms) {
   const box = $("lane").getBoundingClientRect(), scale = window.devicePixelRatio || 1;
   const width = Math.round(box.width * scale), height = Math.round(box.height * scale);
@@ -450,9 +493,10 @@ function drawLane(phrases, ms) {
   }
   lane.setTransform(scale, 0, 0, scale, 0, 0);
   lane.clearRect(0, 0, box.width, box.height);
-  const color = getComputedStyle(document.body).getPropertyValue("--part");
+  const style = getComputedStyle(document.body);
+  const color = style.getPropertyValue("--part"), sung = style.getPropertyValue("--sung");
   const x = (at) => (at - ms + BEHIND_MS) / (BEHIND_MS + AHEAD_MS) * box.width;
-  const line = x(ms);
+  const line = x(ms), floor = box.height - WORDS_PX;
 
   if (phrases) {
     // what's near, at an octave and a half at least, so a tube's step is a step
@@ -463,49 +507,63 @@ function drawLane(phrases, ms) {
       high += (near.high + spare - high) * 0.06;
     }
   }
-  const y = (pitch) => box.height - (pitch - low) / (high - low) * box.height;
-  const thick = Math.min(26, box.height / (high - low) * 1.7);
+  const y = (pitch) => floor - (pitch - low) / (high - low) * floor;
+  const thick = Math.max(7, Math.min(12, floor / (high - low) * 0.8));
+
+  // the staff, and the words' band in the part's colour
+  lane.fillStyle = "rgba(190, 200, 230, .09)";
+  for (let i = 1; i < 6; i++) lane.fillRect(0, Math.round(floor * i / 6), box.width, 1);
+  lane.globalAlpha = 0.22;
+  lane.fillStyle = color;
+  lane.fillRect(0, floor, box.width, WORDS_PX);
+  lane.globalAlpha = 1;
+  lane.fillStyle = "rgba(190, 200, 230, .35)";
+  lane.fillRect(0, floor, box.width, 1);
 
   lane.lineCap = "round";
   lane.lineJoin = "round";
   for (const phrase of phrases || []) {
     if (phrase.end_ms < ms - BEHIND_MS || phrase.start_ms > ms + AHEAD_MS) continue;
-    lane.fillStyle = "rgba(255, 255, 255, .12)";
-    lane.fillRect(x(phrase.end_ms), 0, 2, box.height);
+    lane.fillStyle = "rgba(200, 206, 220, .6)";
+    lane.fillRect(x(phrase.end_ms), 0, 1.5, floor);
+    const paint = phrase.overdrive ? "#ffd84a" : color;
     for (const tube of M.tubes(phrase)) {
       const first = tube.points[0], last = tube.points[tube.points.length - 1];
       if (last.ms < ms - BEHIND_MS || first.ms > ms + AHEAD_MS) continue;
+      const alpha = last.ms < ms ? 0.35 : 1;
       if (tube.spoken) {
-        lane.fillStyle = "rgba(255, 255, 255, .16)";
-        lane.beginPath();
-        lane.roundRect(x(first.ms), box.height * 0.2, Math.max(6, x(last.ms) - x(first.ms)), box.height * 0.6, 8);
-        lane.fill();
-        continue;
+        lane.fillStyle = paint;
+        lane.globalAlpha = alpha * 0.3;
+        lane.fillRect(x(first.ms), floor * 0.12, Math.max(3, x(last.ms) - x(first.ms)), floor * 0.76);
+        lane.globalAlpha = 1;
+      } else {
+        drawTube(tube, x, y, thick, paint, alpha);
       }
-      const path = new Path2D();
-      tube.points.forEach((p, i) => {
-        // the round ends stay within the note
-        const inset = Math.min(thick / 2, (x(last.ms) - x(first.ms)) / 2);
-        const at = i === 0 ? x(p.ms) + inset : i === tube.points.length - 1 ? x(p.ms) - inset : x(p.ms);
-        if (i) path.lineTo(at, y(p.pitch)); else path.moveTo(at, y(p.pitch));
-      });
-      const now = first.ms <= ms && ms < last.ms;
-      lane.strokeStyle = phrase.overdrive ? "#ffd84a" : color;
-      lane.globalAlpha = last.ms < ms ? 0.3 : now ? 1 : 0.72;
-      lane.lineWidth = thick;
-      lane.stroke(path);
-      lane.globalAlpha = 1;
     }
   }
 
-  lane.fillStyle = "rgba(255, 255, 255, .55)";
+  if (phrases) {
+    lane.textBaseline = "middle";
+    for (const w of wordsOf(phrases, box.width)) {
+      const at = w.x + x(0);
+      if (at > box.width) break;
+      if (at < -box.width) continue;
+      lane.font = font((fontPx(box.width) * w.size).toFixed(1));
+      lane.fillStyle = w.start_ms <= ms && ms < w.end_ms ? sung : "#fff";
+      lane.globalAlpha = w.end_ms <= ms ? 0.4 : 1;
+      lane.fillText(w.text, at, floor + WORDS_PX / 2 + 1);
+    }
+    lane.globalAlpha = 1;
+  }
+
+  lane.fillStyle = "rgba(214, 220, 232, .85)";
   lane.fillRect(line - 1, 0, 2, box.height);
 
-  // the voice: bright on the note, red off it, in the note's octave
+  // the voice, in the note's octave: white on the note, red off it
   if (phrases) {
     const offset = clock.at(0);
-    let target = null, before = null;
-    lane.lineWidth = Math.max(4, thick * 0.32);
+    let target = null, before = null, singing = false;
+    lane.lineWidth = 3;
     for (const t of trail) {
       const at = clock.held === null ? t.time + offset : -Infinity;
       if (at < ms - BEHIND_MS || t.pitch === null) { before = null; continue; }
@@ -513,30 +571,25 @@ function drawLane(phrases, ms) {
       if (asked !== null) target = asked;
       const pitch = M.fold(t.pitch, target === null ? (low + high) / 2 : target);
       const here = {x: x(at), y: y(pitch)};
-      if (before && Math.abs(before.y - here.y) < box.height / 4) {
-        lane.strokeStyle = asked === null ? "rgba(255, 255, 255, .45)" : Math.abs(pitch - asked) <= 1 ? "#fff" : "#ff6a5e";
+      if (before && Math.abs(before.y - here.y) < floor / 4) {
+        lane.strokeStyle = asked === null ? "rgba(255, 255, 255, .4)" : Math.abs(pitch - asked) <= 1 ? "#fff" : "#ff6a5e";
         lane.beginPath();
         lane.moveTo(before.x, before.y);
         lane.lineTo(here.x, here.y);
         lane.stroke();
       }
       before = here;
+      arrow = pitch;
+      singing = at > ms - 250;
     }
-    if (before) {
-      lane.fillStyle = "#fff";
-      lane.beginPath();
-      lane.arc(line, before.y, Math.max(7, thick * 0.45), 0, 7);
-      lane.fill();
-    }
+    if (arrow !== null) drawArrow(line, Math.max(12, Math.min(floor - 12, y(arrow))), singing);
   }
 
   // how loud the microphone is
   level *= 0.95;
   const loud = Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-5) + 50) / 45));
-  lane.fillStyle = "rgba(255, 255, 255, .14)";
-  lane.fillRect(0, box.height - 8, box.width, 8);
-  lane.fillStyle = color;
-  lane.fillRect(0, box.height - 8, box.width * loud, 8);
+  lane.fillStyle = sung;
+  lane.fillRect(0, box.height - 3, box.width * loud, 3);
 }
 
 function draw() {
@@ -546,7 +599,8 @@ function draw() {
   const ms = clock.at(now());
   const ready = state.song && notes && notes.id === state.song.id && notes.parts;
   const song = ready ? M.toSing(notes, part, state.vocals) : {};
-  text("song", state.song ? state.song.title + " by " + state.song.artist : "");
+  text("title", state.song ? state.song.title : "");
+  text("artist", state.song ? state.song.artist : "");
   const phrases = ms === null ? null : song.phrases;
   drawWords(phrases, ms);
   drawLane(phrases, ms);
