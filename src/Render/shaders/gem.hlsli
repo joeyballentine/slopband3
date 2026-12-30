@@ -225,7 +225,7 @@ float3 AnimatedGem(uint kind, float3 c, float3 colour, float2 uv, float2 pixel, 
 float3 GemGlow(float3 colour, float2 uv) {
     const float2 past = (frac(uv * float2(2.0, 4.0)) - 0.5) / 0.1;  // kGemGlowUv
     const float fade = saturate(1.0 - length(past));
-    return GemPaletteOf(colour).body * 0.85 * fade * fade;
+    return GemPaletteOf(colour).body * 0.42 * fade * fade;
 }
 
 // A tail's texture has a column a colour, kTailCell wide: across the tail is v,
@@ -260,7 +260,7 @@ float3 GemHitLight(float3 colour, float2 at, float3 light) {
     const float2 d = (at - light.xy) * float2(1.0, 0.5);
     const float reach = lerp(7.0, 2.6, sqrt(light.z));
     const float near = exp(-dot(d, d) / (reach * reach));
-    return (palette.body * 0.9 + palette.hot * 0.45 * near * near * near) * near * light.z;
+    return (palette.body * 0.45 + palette.hot * 0.22 * near * near * near) * near * light.z;
 }
 
 // Overdrive's energy, which runs to the player along the track's sides.
