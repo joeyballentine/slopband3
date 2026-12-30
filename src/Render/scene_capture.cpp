@@ -75,7 +75,7 @@ namespace {
 
 // RndMesh and DxMesh (rb3-xenon rndobj/Mesh.h, rnddx9/Mesh.h)
 constexpr uint32_t kMesh_WorldXfm = 0x24 + 0x5c;  // RndTransformable at 0x24
-constexpr uint32_t kMesh_LocalX = 0x24 + 0x4c;    // its local transform's place
+constexpr uint32_t kMesh_LocalXfm = 0x24 + 0x1c;
 constexpr uint32_t kMesh_Verts = 0xd8;             // VertVector {Vert*, n, capacity}
 constexpr uint32_t kMesh_Faces = 0xe4;             // std::vector<Face>
 constexpr uint32_t kMesh_Mat = 0xf0 + 8;           // ObjPtr<RndMat>, pointer at +8
@@ -1881,10 +1881,12 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
         const auto held = s.held_tails.find(mesh);
         if (held != s.held_tails.end() && held->second + 1 >= s.game_frame) {
             item.gem = GemKind::kTailHeld;
+            const Mat4 local = ReadXfm(g, mesh + kMesh_LocalXfm);
+            item.light[0] = local.m[0][0] < 0.0f ? 1.0f : 0.0f;
             // the game sets its two copies apart, one mirrored; GemStrand's
             // cross evenly only from the same middle
             if (REXCVAR_GET(native_animated_gems)) {
-                const float apart = std::abs(g.F32(mesh + kMesh_LocalX));
+                const float apart = std::abs(local.m[3][0]);
                 for (int i = 0; i < 3; i++) item.world.m[3][i] += apart * item.world.m[0][i];
             }
         }

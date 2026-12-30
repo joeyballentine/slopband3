@@ -651,7 +651,8 @@ struct DrawItem {
     // kNone in old captures
     GemKind gem = GemKind::kNone;
     // a kHitLight's: where the button is (x, y in the world) and HitLightAt;
-    // a kOverdrive's: where the track is
+    // a kOverdrive's: where the track is; a kTailHeld's: 1 for the mirrored one
+    // of its two draws, else 0
     float light[3] = {};
 };
 
