@@ -207,9 +207,17 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .row > .grow { flex: 1; min-width: 0; }
 .row > select { flex: 1 1 0; }
-.found { justify-content: space-between; margin-bottom: 10px; }
-.found select { flex: 0 0 auto; }
-#tab-songs > button { width: 100%; margin-top: 10px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+.filters + .muted { margin-bottom: 10px; }
+.more { width: 100%; margin: 10px 0; }
+/* a group's bar, as the game's song list has */
+.group {
+  display: flex; gap: 12px; align-items: center; width: 100%; margin-bottom: 2px; padding: 10px 12px; text-align: left; color: var(--text);
+  background: linear-gradient(90deg, #22495e, #1a3a55 65%, #13244a); border: 0; border-top: 1px solid rgba(120, 200, 215, .6);
+}
+.group::before { content: ""; flex: none; border: solid transparent; border-width: 5px 0 5px 8px; border-left-color: currentColor; }
+.group[aria-expanded=true]::before { transform: rotate(90deg); }
+.group .end { margin-left: auto; flex: none; color: var(--soft); font-size: 14px; text-transform: none; font-variant-numeric: tabular-nums; }
 .empty { text-align: center; color: var(--soft); padding: 34px 20px; background: var(--row); border-top: 1px solid var(--hair); }
 .empty button { min-width: 220px; margin-top: 10px; }
 .panel { padding: 14px; margin-bottom: 8px; background: rgba(4, 8, 28, .86); border: 1px solid var(--edge); }

@@ -245,7 +245,7 @@ async function loadSongs() {
     songs = reply.songs.map(([id, title, artist, genre, year, length, tiers]) => ({
       id, title, artist, genre, year, length, tiers, find: plain(title + " " + artist),
     }));
-    songs.sort((a, b) => sortKey(a.title).localeCompare(sortKey(b.title)));
+    songs.sort((a, b) => byName(a.title, b.title));
     return true;
   } catch (e) {
     return false;
@@ -256,34 +256,99 @@ function plain(text) {
 }
 const sortKey = (title) => title.replace(/^(the|a|an) /i, "");
 
+const byName = (a, b) => sortKey(a).localeCompare(sortKey(b));
+const decadeOf = (song) => song.year ? Math.floor(song.year / 10) * 10 + "s" : "";
+
+// what songs can be grouped by: a song's group, "" for none, and the groups' order
+const GROUPS = {
+  artist: {of: (s) => s.artist, order: byName, none: "No artist"},
+  genre: {of: (s) => s.genre, order: byName, none: "No genre"},
+  decade: {of: decadeOf, order: (a, b) => b.localeCompare(a), none: "No year"},
+};
+function groupSongs(found, by) {
+  const {of, order, none} = GROUPS[by];
+  const groups = new Map();
+  for (const s of found) {
+    const name = of(s), key = plain(name);  // packs differ on capitals
+    if (!groups.has(key)) groups.set(key, {name, songs: []});
+    groups.get(key).songs.push(s);
+  }
+  return [...groups.values()].sort((a, b) => !a.name - !b.name || order(a.name, b.name))
+      .map((g) => ({name: g.name || none, songs: g.songs}));
+}
+
 // the search box, the filters and the songs, in `root`; `pick` gets the one pressed
 function songSearch(root, pick) {
+  const PAGE = 60;
   const search = el("input", "grow");
   search.type = "search";
   search.placeholder = "Search songs or artists";
   search.setAttribute("aria-label", "Search songs or artists");
   search.autocomplete = "off";
-  const part = el("select");
-  part.setAttribute("aria-label", "Instrument");
-  part.append(new Option("Any part", ""));
-  const hardest = el("select");
-  hardest.setAttribute("aria-label", "Maximum difficulty");
-  hardest.append(new Option("Any difficulty", ""));
-  TIERS.forEach((name, i) => { if (i < 6) hardest.append(new Option("Up to " + name.toLowerCase(), i)); });
-  const sort = el("select");
-  sort.setAttribute("aria-label", "Sort by");
-  sort.append(new Option("By title", "title"), new Option("By artist", "artist"), new Option("Newest first", "year"));
+  const select = (label, ...options) => {
+    const s = el("select");
+    s.setAttribute("aria-label", label);
+    s.append(...options.map(([text, value]) => new Option(text, value)));
+    return s;
+  };
+  const part = select("Instrument", ["Any part", ""]);
+  const hardest = select("Maximum difficulty", ["Any difficulty", ""],
+                         ...TIERS.slice(0, 6).map((name, i) => ["Up to " + name.toLowerCase(), i]));
+  const genre = select("Genre", ["Any genre", ""]);
+  const decade = select("Decade", ["Any decade", ""]);
+  const group = select("Group by", ["No groups", ""], ["Group by artist", "artist"], ["Group by genre", "genre"],
+                       ["Group by decade", "decade"]);
+  const sort = select("Sort by", ["Sort by title", "title"], ["Sort by artist", "artist"], ["Newest first", "year"]);
   const count = el("div", "muted");
   count.setAttribute("role", "status");
-  const list = el("ul");
-  const more = button("Show more", "plain", () => { limit += 100; draw(); });
-  let limit = 60;
+  const list = el("div");
 
-  const row = el("div", "row"), row2 = el("div", "row"), row3 = el("div", "row found");
+  const row = el("div", "row"), filters = el("div", "filters");
   row.append(search);
-  row2.append(part, hardest);
-  row3.append(count, sort);
-  root.replaceChildren(row, row2, row3, list, more);
+  filters.append(part, hardest, genre, decade, group, sort);
+  root.replaceChildren(row, filters, count, list);
+
+  let queued = new Set(), played = new Set();
+  function songRow(s) {
+    const li = el("li");
+    const b = button("", "song pick", () => pick(s));
+    const i = info(s.title, s.artist);
+    i.append(meters(s.tiers));
+    b.append(art(s.id), i, el("div", "end", queued.has(s.id) ? "In the queue" : played.has(s.id) ? "Played" : time(s.length * 1000)));
+    li.append(b);
+    return li;
+  }
+  // how many songs each list shows, by its group's name, to draw it again with
+  let lengths = new Map();
+  function songList(name, found) {
+    const box = el("div"), ul = el("ul");
+    const more = button("Show more", "plain more", () => show(ul.children.length + 100));
+    const show = (n) => {
+      lengths.set(name, n);
+      ul.append(...found.slice(ul.children.length, n).map(songRow));
+      more.hidden = found.length <= n;
+    };
+    box.append(ul, more);
+    show(lengths.get(name) || PAGE);
+    return box;
+  }
+  function songGroup({name, songs}, open) {
+    const box = el("section");
+    const head = button("", "group", () => set(head.getAttribute("aria-expanded") === "false"));
+    head.append(el("span", "", name), el("span", "end", songCount(songs.length)));
+    const set = (on) => {
+      head.setAttribute("aria-expanded", on);
+      if (on) box.append(songList(name, songs));
+      else {
+        lengths.set(name, 0);
+        if (head.nextSibling) head.nextSibling.remove();
+      }
+    };
+    box.append(head);
+    set(open);
+    return box;
+  }
+  const songCount = (n) => n.toLocaleString() + (n === 1 ? " song" : " songs");
 
   function draw() {
     const words = plain(search.value).split(" ").filter(Boolean);
@@ -291,40 +356,41 @@ function songSearch(root, pick) {
     const at = PARTS.indexOf(part.value);
     hardest.disabled = at < 0;
     const found = songs.filter((s) => words.every((w) => s.find.includes(w)) &&
-                                      (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)));
-    if (sort.value === "artist") found.sort((a, b) => sortKey(a.artist).localeCompare(sortKey(b.artist)));
+                                      (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)) &&
+                                      (!genre.value || s.genre === genre.value) &&
+                                      (!decade.value || decadeOf(s) === decade.value));
+    if (sort.value === "artist") found.sort((a, b) => byName(a.artist, b.artist));
     if (sort.value === "year") found.sort((a, b) => b.year - a.year);
-    const queued = new Set(state ? state.queue.map((e) => e.song) : []);
-    const played = new Set(state ? state.history.map((e) => e.song) : []);
-    count.textContent = !songs.length ? "Loading songs…" :
-        found.length + (found.length === 1 ? " song" : " songs");
-    list.replaceChildren(...found.slice(0, limit).map((s) => {
-      const li = el("li");
-      const b = button("", "song pick", () => pick(s));
-      const i = info(s.title, s.artist);
-      i.append(meters(s.tiers));
-      b.append(art(s.id), i, el("div", "end", queued.has(s.id) ? "In the queue" : played.has(s.id) ? "Played" : time(s.length * 1000)));
-      li.append(b);
-      return li;
-    }));
-    more.hidden = found.length <= limit;
+    queued = new Set(state ? state.queue.map((e) => e.song) : []);
+    played = new Set(state ? state.history.map((e) => e.song) : []);
+    count.textContent = songs.length ? songCount(found.length) : "Loading songs…";
+    if (!group.value) {
+      list.replaceChildren(songList("", found));
+      return;
+    }
+    // closed, unless there are few enough songs to show them all
+    const few = found.length <= PAGE;
+    list.replaceChildren(...groupSongs(found, group.value).map((g) => songGroup(g, lengths.has(g.name) ? lengths.get(g.name) > 0 : few)));
   }
-  function parts() {
-    const had = part.value;
-    const there = state ? state.rules.parts.filter((p) => !p.startsWith("harm")) : [];
-    part.replaceChildren(new Option("Any part", ""), ...there.map((p) => new Option("With " + p, p)));
-    part.value = there.includes(had) ? had : "";
+  function fill(from, options) {
+    const had = from.value;
+    from.replaceChildren(from.options[0], ...options.map(([text, value]) => new Option(text, value)));
+    from.value = options.some(([, value]) => value === had) ? had : "";
   }
   let drawn = "";
-  search.oninput = () => { limit = 60; draw(); };
-  for (const s of [part, hardest, sort]) s.onchange = () => { limit = 60; draw(); };
+  const restart = () => { lengths = new Map(); draw(); };
+  search.oninput = restart;
+  for (const s of filters.children) s.onchange = restart;
   return {
     // when the songs, the rules or the queue have changed
     update() {
       const now = JSON.stringify([songsVersion, state.rules.parts, state.queue.map((e) => e.song), state.history.map((e) => e.song)]);
       if (now === drawn) return;
       drawn = now;
-      parts();
+      fill(part, state.rules.parts.filter((p) => !p.startsWith("harm")).map((p) => ["With " + p, p]));
+      const has = (of) => [...new Set(songs.map(of).filter(Boolean))];
+      fill(genre, has((s) => s.genre).sort(byName).map((g) => [g, g]));
+      fill(decade, has(decadeOf).sort().reverse().map((d) => [d, d]));
       draw();
     },
     search,
