@@ -601,8 +601,7 @@ constexpr Setting kSettings[] = {
               "Each step asks much more of the graphics card."},
     {.cvar = "native_animated_gems", .category = kGraphics, .section = "Effects",
      .label = "Animated highway", .widget = kCheckbox, .renderers = kWithNative,
-     .about = "Notes and their tails glow with moving plasma, hits light the track, and "
-              "overdrive runs along it."},
+     .about = "Notes and their tails glow with moving plasma, and hits light the track."},
     {.cvar = "native_track_bloom", .category = kGraphics, .section = "Effects",
      .label = "Highway bloom", .widget = kCheckbox, .renderers = kWithNative,
      .about = "The light of notes, tails and hits glows past their edges."},

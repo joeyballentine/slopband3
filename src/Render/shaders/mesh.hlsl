@@ -524,18 +524,9 @@ float4 PSMain(PixelIn i) : SV_Target0 {
         c.rgb = light_only ? 0.0 : GemGlow(colour, i.uv);
     } else if (gem_kind == kGemTail || gem_kind == kGemTailHeld) {
         c.rgb = GemTail(colour, i.uv, i.wpos.y, float2(fwidth(i.uv.y), fwidth(i.wpos.y)),
-                        gem_kind == kGemTailHeld, gem_light.x != 0.0, gem_seconds);
+                        gem_kind == kGemTailHeld, gem_light.x != 0.0, gem_light.y, gem_seconds);
     } else if (gem_kind == kGemHitLight) {
         c = float4(GemHitLight(colour, i.wpos.xy, gem_light), 1.0);
-    } else if (gem_kind == kGemOverdrive) {
-        // added to the game's pattern, whatever that covers of the track, and
-        // fading in and out with it
-        const float shown = ps_shade.color.a;
-        const float3 energy =
-            GemOverdrive(i.wpos.xy - gem_light.xy, fwidth(i.wpos.xy), gem_seconds) * shown;
-        const float a = max(c.a, 0.4 * max(energy.r, max(energy.g, energy.b)));
-        c.rgb = ((light_only ? 0.0 : c.rgb * c.a) + energy) / max(a, 1e-3);
-        c.a = a;
     } else {
         c.rgb = AnimatedGem(gem_kind, c.rgb, colour, i.uv, fwidth(i.uv), normalize(i.nrm),
                             i.wpos - ps_shade.eye.xyz, i.tan, gem_seconds, light_only);

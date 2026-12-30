@@ -1,6 +1,6 @@
 // native_animated_gems: the glass of a note and its tail drawn as moving
-// plasma, reflections on its metal, the light of a hit, and overdrive's energy,
-// over what the game draws. Included by mesh.hlsl.
+// plasma, reflections on its metal and the light of a hit, over what the game
+// draws. Included by mesh.hlsl.
 //
 // Every gem texture is an atlas of 2 x 4 cells, a colour each, with the glass,
 // the metal caps and the base at the same place in every cell. So the uv says
@@ -16,7 +16,6 @@ static const uint kGemGlow = 6;
 static const uint kGemTail = 7;
 static const uint kGemTailHeld = 8;
 static const uint kGemHitLight = 9;
-static const uint kGemOverdrive = 10;
 
 // where a cell keeps things, in 0..1 of the cell
 static const float2 kGemGlassMin = float2(0.18, -0.02);
@@ -244,12 +243,12 @@ static const float kTailCell = 14.0 / 128.0;
 
 // A tail being played: one of two strands that wind round each other. The game
 // draws a held tail twice, the second mirrored, so the same wave in each crosses
-// itself. `inner`: the second, which is dimmer and swings less far. `end`: 1,
-// falling to 0 at the tail's end, where the strands meet
-float3 GemStrand(GemPalette palette, float across, float along, float end, float2 pixel,
-                 bool inner, float t) {
-    const float swing = inner ? 0.25 : 0.38;
-    const float from = abs(across - swing * end * sin(along * 0.20 + t * 3.2));
+// itself. `inner`: the second, which is dimmer and swings less far. `whammy`: 0
+// to 1, which spreads them
+float3 GemStrand(GemPalette palette, float across, float along, float whammy,
+                 float2 pixel, bool inner, float t) {
+    const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.66, whammy);
+    const float from = abs(across - swing * sin(along * 0.20 + t * 3.2));
     const float width = 0.085;
     const float soft = max(pixel.x, 0.05);
     const float core = 1.0 - smoothstep(width - soft, width + soft, from);
@@ -264,12 +263,15 @@ float3 GemStrand(GemPalette palette, float across, float along, float end, float
 // `along`: the track's distance here, which the plasma keeps to. Added to the
 // track, so black is clear.
 float3 GemTail(float3 colour, float2 uv, float along, float2 pixel, bool held, bool inner,
-               float t) {
+               float whammy, float t) {
     const GemPalette palette = GemPaletteOf(colour);
     const float across = (0.5 - uv.y) / 0.45;
     pixel.x /= 0.45;
-    const float end = 1.0 - smoothstep(0.2, 0.95, frac(uv.x / kTailCell));
-    if (held) return GemStrand(palette, across, along, end, pixel, inner, t) * end;
+    const float at = frac(uv.x / kTailCell);
+    if (held)
+        return GemStrand(palette, across, along, whammy, pixel, inner, t) *
+               (1.0 - smoothstep(0.75, 0.95, at));
+    const float end = 1.0 - smoothstep(0.2, 0.95, at);
     const float2 p = float2(across * 1.5, along * 0.20 + t * 0.3);
     const float blur = length(float2(pixel.x * 1.5, pixel.y * 0.20));
     const float heat = 0.40 + 0.85 * GemPlasma(p, t, blur);
@@ -289,21 +291,6 @@ float3 GemHitLight(float3 colour, float2 at, float3 light) {
     const float reach = lerp(7.0, 2.6, sqrt(light.z));
     const float near = exp(-dot(d, d) / (reach * reach));
     return (palette.body * 0.15 + palette.hot * 0.07 * near * near * near) * near * light.z;
-}
-
-// Overdrive's energy, which runs to the player along the track's sides.
-// `at`: from the track's middle
-float3 GemOverdrive(float2 at, float2 pixel, float t) {
-    GemPalette gold;
-    gold.deep = float3(0.080, 0.030, 0.002);
-    gold.body = float3(0.90, 0.50, 0.04);
-    gold.hot = float3(1.00, 0.90, 0.45);
-    const float2 scale = float2(0.42, 0.075);
-    const float heat = GemPlasma(at * scale + float2(0.0, t * 1.1), t * 0.9,
-                                 length(pixel * scale));
-    // the game's plane ends 4 to 5 from the middle
-    const float sides = smoothstep(5.0, 9.0, abs(at.x));
-    return GemRamp(gold, heat * 1.15) * saturate(heat - 0.30) * sides;
 }
 
 // where a texture has the colour of the note, tail or button at uv

@@ -602,7 +602,6 @@ enum class GemKind : uint8_t {
     kTail,       // a long note's tail
     kTailHeld,   // one being played
     kHitLight,   // the light of a hit on the track, which band3 adds (HitLight)
-    kOverdrive,  // the plane the game lays over the track in overdrive
 };
 
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,
@@ -651,8 +650,8 @@ struct DrawItem {
     // kNone in old captures
     GemKind gem = GemKind::kNone;
     // a kHitLight's: where the button is (x, y in the world) and HitLightAt;
-    // a kOverdrive's: where the track is; a kTailHeld's: 1 for the mirrored one
-    // of its two draws, else 0
+    // a kTailHeld's: 1 for the mirrored one of its two draws, else 0, and the
+    // whammy bar, 0 to 1
     float light[3] = {};
 };
 

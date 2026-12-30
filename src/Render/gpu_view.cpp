@@ -6969,8 +6969,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             count_draw();
         };
 
-        // RasterOptions::track_bloom: the light of the highway's notes, tails,
-        // hits and overdrive, drawn alone at half size and blurred twice, a
+        // RasterOptions::track_bloom: the light of the highway's notes, tails
+        // and hits, drawn alone at half size and blurred twice, a
         // little and a lot, before the overlay starts; then added over the last
         // of those draws. The window's frame alone, as the game lays it out.
         constexpr size_t kNoBloom = ~size_t{0};

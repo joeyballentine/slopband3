@@ -532,8 +532,14 @@ struct State {
     std::unordered_map<uint32_t, uint64_t> hits;
     std::map<std::pair<const Geometry*, const Geometry*>, std::weak_ptr<const Geometry>>
         hit_lights;
-    // tails being played: the game frame each mesh was last one in
-    std::unordered_map<uint32_t, uint64_t> held_tails;
+    // tails being played: the game frame each mesh was last one in, and how far
+    // the whammy bar is down, 0 to 1, following it a little behind
+    struct HeldTail {
+        uint64_t frame = 0;
+        uint64_t at_ns = 0;
+        float whammy = 0.0f;
+    };
+    std::unordered_map<uint32_t, HeldTail> held_tails;
     std::shared_ptr<FrameCapture> building = std::make_shared<FrameCapture>();
     uint32_t cam = 0;
     bool cam_backbuffer = false;
@@ -1416,7 +1422,6 @@ bool NameIs(const Guest& g, uint32_t obj, std::string_view name) {
 // and the material
 GemKind GemKindOf(const Guest& g, uint32_t tex, uint32_t mat) {
     if (NameIs(g, tex, "gem_tails.tex")) return GemKind::kTail;
-    if (NameIs(g, mat, "overdrive_plane.mat")) return GemKind::kOverdrive;
     if (NameIs(g, tex, "prism_gems.tex"))
         return NameIs(g, mat, "prism_mat_kick.mat") ? GemKind::kKick : GemKind::kGem;
     if (NameIs(g, tex, "prism_gems_hopo.tex")) return GemKind::kHopo;
@@ -1879,10 +1884,11 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
         LogNoMaterial(g, s, *sink, item, "a mesh's pass");
     if (item.gem == GemKind::kTail) {
         const auto held = s.held_tails.find(mesh);
-        if (held != s.held_tails.end() && held->second + 1 >= s.game_frame) {
+        if (held != s.held_tails.end() && held->second.frame + 1 >= s.game_frame) {
             item.gem = GemKind::kTailHeld;
             const Mat4 local = ReadXfm(g, mesh + kMesh_LocalXfm);
             item.light[0] = local.m[0][0] < 0.0f ? 1.0f : 0.0f;
+            item.light[1] = held->second.whammy;
             // the game sets its two copies apart, one mirrored; GemStrand's
             // cross evenly only from the same middle
             if (REXCVAR_GET(native_animated_gems)) {
@@ -1890,10 +1896,6 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
                 for (int i = 0; i < 3; i++) item.world.m[3][i] += apart * item.world.m[0][i];
             }
         }
-    }
-    if (item.gem == GemKind::kOverdrive) {
-        item.light[0] = item.world.m[3][0];
-        item.light[1] = item.world.m[3][1];
     }
     if (Glows(item, pass)) PushDraw(s, *sink, GlowItem(s, item));
     if (!pass && REXCVAR_GET(native_animated_gems)) {
@@ -3332,21 +3334,32 @@ extern "C" REX_FUNC(DxMesh__DrawShowing) {
     CaptureMesh(base, mesh, REX_LOAD_U32(mesh + kMesh_Mat), 0, false);
 }
 
-// Tail::Poll: which meshes are tails being played (state 2)
+// Tail::Poll: which meshes are tails being played (state 2). f2 is the whammy
+// bar's place, 0 to -1. The game's own smoothing of it leaves out some of a
+// chord's tails.
 extern "C" void __imp__Tail__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(Tail__Poll) {
     const uint32_t tail = ctx.r3.u32;
+    const float bar = std::clamp(-float(ctx.f2.f64), 0.0f, 1.0f);
     __imp__Tail__Poll(ctx, base);
     if (!Recording() || REX_LOAD_U32(tail + 24) != 2) return;
     std::lock_guard lock(g_state_mutex);
     State& s = S();
-    for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)})
-        s.held_tails[mesh] = s.game_frame;
+    const uint64_t now = band3::fast_clock::NowNs();
+    for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)}) {
+        State::HeldTail& held = s.held_tails[mesh];
+        if (held.frame + 1 < s.game_frame) held = {.at_ns = now};
+        constexpr float kFollowNs = 60e6f;
+        held.whammy += (bar - held.whammy) * (1.0f - std::exp(-float(now - held.at_ns) / kFollowNs));
+        held.at_ns = now;
+        held.frame = s.game_frame;
+    }
 }
 
 // Tail::UpdateVerts(this, float, bool held): a held tail's vertices follow a
 // wave that the whammy bar drives. The strands in gem.hlsli have their own, which
-// that would make uneven, so they are laid out straight.
+// that would make uneven, so they are laid out straight and take the whammy from
+// Tail__Poll.
 extern "C" void __imp__Tail__UpdateVerts(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(Tail__UpdateVerts) {
     if (Recording() && REXCVAR_GET(native_animated_gems)) ctx.r5.u64 = 0;
