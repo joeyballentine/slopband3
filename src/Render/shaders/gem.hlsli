@@ -265,8 +265,8 @@ float3 GemStrand(GemPalette palette, float across, float along, float whammy,
     // the bends run to the player, and their unevenness with them. Both strands
     // share where they cross, but not how far each swings
     const float bend = along * 0.20 + t * 3.2;
-    const float turn = bend + 1.3 * GemNoise(float3(bend * 0.45, 21.0, t * 0.3));
-    const float vary = 1.0 + 0.75 * GemNoise(float3(bend * 0.60, inner ? 7.0 : 0.0, t * 0.4));
+    const float turn = bend + 0.45 * GemNoise(float3(bend * 0.45, 21.0, t * 0.3));
+    const float vary = 1.0 + 0.28 * GemNoise(float3(bend * 0.60, inner ? 7.0 : 0.0, t * 0.4));
     const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.62, whammy) * vary;
     const float from = abs(across - swing * sin(turn));
     const float width = 0.055;
