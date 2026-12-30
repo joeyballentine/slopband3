@@ -75,6 +75,7 @@ namespace {
 
 // RndMesh and DxMesh (rb3-xenon rndobj/Mesh.h, rnddx9/Mesh.h)
 constexpr uint32_t kMesh_WorldXfm = 0x24 + 0x5c;  // RndTransformable at 0x24
+constexpr uint32_t kMesh_LocalX = 0x24 + 0x4c;    // its local transform's place
 constexpr uint32_t kMesh_Verts = 0xd8;             // VertVector {Vert*, n, capacity}
 constexpr uint32_t kMesh_Faces = 0xe4;             // std::vector<Face>
 constexpr uint32_t kMesh_Mat = 0xf0 + 8;           // ObjPtr<RndMat>, pointer at +8
@@ -1878,8 +1879,15 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
         LogNoMaterial(g, s, *sink, item, "a mesh's pass");
     if (item.gem == GemKind::kTail) {
         const auto held = s.held_tails.find(mesh);
-        if (held != s.held_tails.end() && held->second + 1 >= s.game_frame)
+        if (held != s.held_tails.end() && held->second + 1 >= s.game_frame) {
             item.gem = GemKind::kTailHeld;
+            // the game sets its two copies apart, one mirrored; GemStrand's
+            // cross evenly only from the same middle
+            if (REXCVAR_GET(native_animated_gems)) {
+                const float apart = std::abs(g.F32(mesh + kMesh_LocalX));
+                for (int i = 0; i < 3; i++) item.world.m[3][i] += apart * item.world.m[0][i];
+            }
+        }
     }
     if (item.gem == GemKind::kOverdrive) {
         item.light[0] = item.world.m[3][0];
@@ -3332,6 +3340,15 @@ extern "C" REX_FUNC(Tail__Poll) {
     State& s = S();
     for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)})
         s.held_tails[mesh] = s.game_frame;
+}
+
+// Tail::UpdateVerts(this, float, bool held): a held tail's vertices follow a
+// wave that the whammy bar drives. The strands in gem.hlsli have their own, which
+// that would make uneven, so they are laid out straight.
+extern "C" void __imp__Tail__UpdateVerts(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(Tail__UpdateVerts) {
+    if (Recording() && REXCVAR_GET(native_animated_gems)) ctx.r5.u64 = 0;
+    __imp__Tail__UpdateVerts(ctx, base);
 }
 
 // GemSmasher's hits: when each strikeline button (its dir) was last hit

@@ -243,16 +243,16 @@ float3 GemGlow(float3 colour, float2 uv) {
 static const float kTailCell = 14.0 / 128.0;
 
 // A tail being played: one of two strands that wind round each other. The game
-// draws a held tail twice, the second mirrored, and sways both with the whammy
-// bar, so the same wave in each crosses itself.
-float3 GemStrand(GemPalette palette, float across, float along, float2 pixel, float t) {
-    const float turn = along * 0.13 + t * 3.2;
-    const float from = abs(across - 0.31 * sin(turn) - 0.09 * sin(turn * 2.3 + t));
+// draws a held tail twice, the second mirrored, so the same wave in each crosses
+// itself. `end`: 1, falling to 0 at the tail's end, where the strands meet
+float3 GemStrand(GemPalette palette, float across, float along, float end, float2 pixel,
+                 float t) {
+    const float from = abs(across - 0.36 * end * sin(along * 0.20 + t * 3.2));
     const float width = 0.085;
     const float soft = max(pixel.x, 0.05);
     const float core = 1.0 - smoothstep(width - soft, width + soft, from);
     // energy running along it to the player
-    const float run = 0.75 + 0.9 * GemNoise(float3(along * 0.55 + t * 9.0, 3.0, t * 1.3));
+    const float run = 0.90 + 0.35 * GemNoise(float3(along * 0.55 + t * 9.0, 3.0, t * 1.3));
     const float near = saturate(1.0 - from / 0.55);
     const float edge = saturate((1.0 - abs(across)) * 4.0);
     return ((palette.hot * 0.75 + 0.12) * core * run + palette.body * 0.70 * near * near * near) *
@@ -266,11 +266,11 @@ float3 GemTail(float3 colour, float2 uv, float along, float2 pixel, bool held, f
     const float across = (0.5 - uv.y) / 0.45;
     pixel.x /= 0.45;
     const float end = 1.0 - smoothstep(0.2, 0.95, frac(uv.x / kTailCell));
-    if (held) return GemStrand(palette, across, along, pixel, t) * end;
+    if (held) return GemStrand(palette, across, along, end, pixel, t) * end;
     const float2 p = float2(across * 1.5, along * 0.20 + t * 0.3);
     const float blur = length(float2(pixel.x * 1.5, pixel.y * 0.20));
     const float heat = 0.40 + 0.85 * GemPlasma(p, t, blur);
-    const float kCore = 0.18;
+    const float kCore = 0.14;
     const float soft = max(pixel.x, 0.06);
     const float core = 1.0 - smoothstep(kCore - soft, kCore + soft, abs(across));
     const float round = sqrt(saturate(1.0 - across * across / (kCore * kCore)));
