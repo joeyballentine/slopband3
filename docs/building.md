@@ -170,6 +170,23 @@ The repository's nightly releases, and the check that tells a nightly build abou
 one, are described in [Releases and the update check](dev/releases.md), which also covers
 regenerating `settings-reference.md` after a setting changes.
 
+### USB drive
+
+To put a Windows build on a USB drive with its game files, songs, saves and settings, build it,
+then name the drive:
+
+```
+python tools/portable_drive.py H:
+```
+
+Run it again to update the drive to a newer build; it finds the drive by itself. It copies only
+the files that changed, and leaves the drive's songs, saves and settings alone. Put DLC and
+custom songs in the drive's `Songs` folder. Saves and profiles are in `Game\user_data`.
+
+**Play Rock Band 3** on the drive starts the game on any PC that can run it. To start it whenever
+the drive is plugged into a PC, run **Turn on auto-launch** on that PC once. It adds a scheduled
+task for the current user, which **Turn off auto-launch** removes.
+
 ## Crash reports
 
 When band3 crashes (`abort()`, `std::terminate`, or an unhandled exception or fatal signal),
