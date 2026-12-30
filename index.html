@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a2c">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Song queue">
+<!-- no start_url in it: the Home Screen's icon then opens the address it was added at, which has the game's -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Rock Band song queue</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; padding: 48px 20px; color: #f2f2f2;
+  font: 600 17px/1.45 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(90% 55% at 42% 0, rgba(38, 60, 168, .62), transparent), linear-gradient(#050a2c, #02041a) fixed;
+}
+main { max-width: 420px; margin: 0 auto; }
+img { display: block; width: 72px; height: 72px; margin-bottom: 20px; }
+h1 { margin: 0 0 14px; font-weight: 800; font-size: 27px; line-height: 1.15; text-transform: uppercase; text-wrap: balance; }
+p { color: #c9ccd6; }
+ol { margin: 0; padding: 0 0 0 26px; }
+li { margin-bottom: 14px; padding-left: 6px; }
+li::marker { color: #e6dc1f; }
+svg { width: 20px; height: 20px; vertical-align: -3px; }
+button {
+  width: 100%; min-height: 56px; margin-top: 12px; border: solid rgba(255, 255, 255, .75); border-width: 2px 0; background: #e6dc1f; color: #17170a;
+  font: inherit; font-weight: 800; font-size: 18px; text-transform: uppercase; cursor: pointer;
+}
+button:disabled { opacity: .5; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="">
+  <section id="ask" hidden>
+    <h1>Get notified when it's your turn</h1>
+    <button type="button">Allow notifications</button>
+  </section>
+  <section id="install" hidden>
+    <h1>Add the queue to your Home Screen</h1>
+    <p>iPhones only allow notifications from there.</p>
+    <ol>
+      <li>Press Share <svg viewBox="0 0 20 20" fill="none" stroke="#9fd0ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12.5V2M6.5 5 10 1.8 13.5 5M6.5 8H4v10h12V8h-2.5"/></svg></li>
+      <li>Press Add to Home Screen, then Add</li>
+      <li>Open Song queue from your Home Screen</li>
+    </ol>
+  </section>
+  <section id="done" hidden>
+    <h1>Notifications are on</h1>
+    <button type="button">Open the queue</button>
+  </section>
+  <section id="blocked" hidden>
+    <h1>Notifications are blocked</h1>
+    <p>Allow them for this page in your phone's settings, then try again.</p>
+    <button type="button">Try again</button>
+  </section>
+  <section id="failed" hidden>
+    <h1>Couldn't turn on notifications</h1>
+    <p>Check your internet connection, then try again.</p>
+    <button type="button">Try again</button>
+  </section>
+  <section id="unsupported" hidden>
+    <h1>This browser can't show notifications</h1>
+    <p>Open the song queue in Chrome, or in Safari on an iPhone with iOS 16.4 or later.</p>
+  </section>
+  <section id="lost" hidden>
+    <h1>Open the song queue first</h1>
+    <p>Scan the code on the game's screen, then press Notify me.</p>
+  </section>
+</main>
+<script>
+"use strict";
+// The song queue's own page is on the game's PC, over plain HTTP, where
+// browsers allow no notifications. It sends a phone here with, after the #,
+// which stays in the browser:
+//   back  the queue's address
+//   key   the key the game signs its notifications with
+//   me    the guest's
+// This asks for leave to notify, and goes back with the browser's
+// subscription, after the # again. An iPhone's Home Screen icon has them after
+// a ? instead, as it may not keep what's after the #.
+const $ = (id) => document.getElementById(id);
+const show = (id) => { for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id; };
+const given = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+
+// a page on the same network and nowhere else, so a link here can't send a subscription to a stranger
+function queueUrl() {
+  let url;
+  try { url = new URL(given.get("back")); } catch (e) { return null; }
+  const n = url.hostname.split(".").map(Number);
+  const near = n.length === 4 && n.every((x) => x >= 0 && x < 256) &&
+      (n[0] === 10 || n[0] === 127 || (n[0] === 192 && n[1] === 168) || (n[0] === 172 && n[1] >= 16 && n[1] < 32) || (n[0] === 169 && n[1] === 254));
+  return url.protocol === "http:" && near ? url : null;
+}
+const back = queueUrl();
+const key = given.get("key") || "";
+
+const encode = (text) => btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const same = (a, b) => a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i]);
+
+async function subscribe() {
+  await navigator.serviceWorker.register("sw.js");
+  const {pushManager} = await navigator.serviceWorker.ready;
+  const wanted = bytes(key);
+  let sub = await pushManager.getSubscription();
+  // another game's
+  if (sub && !same(sub.options.applicationServerKey, wanted)) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub = sub || await pushManager.subscribe({userVisibleOnly: true, applicationServerKey: wanted});
+  const {endpoint, keys} = sub.toJSON();
+  back.hash = "alerts=" + encode(JSON.stringify({me: given.get("me"), endpoint, p256dh: keys.p256dh, auth: keys.auth}));
+}
+async function turnOn() {
+  for (const b of document.querySelectorAll("button")) b.disabled = true;
+  try {
+    const answer = await Notification.requestPermission();
+    if (answer === "granted") {
+      await subscribe();
+      show("done");
+      location.href = back.href;
+    } else if (answer === "denied") {
+      show("blocked");
+    }
+  } catch (e) {
+    show("failed");
+  }
+  for (const b of document.querySelectorAll("button")) b.disabled = false;
+}
+for (const id of ["ask", "blocked", "failed"]) $(id).querySelector("button").onclick = turnOn;
+$("done").querySelector("button").onclick = () => { location.href = back.href; };
+
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+if (!back || !key) {
+  show("lost");
+} else if ("PushManager" in window && "Notification" in window && "serviceWorker" in navigator) {
+  // from the Home Screen's icon, or a second time: there's nothing to ask
+  if (Notification.permission === "granted") turnOn();
+  else show(Notification.permission === "denied" ? "blocked" : "ask");
+} else if (apple && !navigator.standalone) {
+  history.replaceState(null, "", "?" + given);
+  show("install");
+} else {
+  show("unsupported");
+}
+</script>
+</body>
+</html>
