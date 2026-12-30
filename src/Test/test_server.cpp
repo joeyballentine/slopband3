@@ -492,7 +492,7 @@ public:
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
         render::CameraEffectsFor(options);
-        render::AnimatedGemsFor(options);
+        render::HighwayEffectsFor(options);
         // the picture's own effects, as the live picture draws them
         // (native_view.cpp); flare occlusion needs the live queries' answers
         options.fxaa = REXCVAR_GET(native_fxaa);
@@ -1338,7 +1338,7 @@ public:
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
         render::CameraEffectsFor(options);
-        render::AnimatedGemsFor(options);
+        render::HighwayEffectsFor(options);
         // the picture's own effects, as the live picture draws them
         // (native_view.cpp); flare occlusion needs the live queries' answers
         options.fxaa = REXCVAR_GET(native_fxaa);

@@ -218,9 +218,12 @@ struct PixelUniforms {
     // with kShadeGem: the GemKind, RasterOptions::gem_seconds
     uint32_t gem_kind;
     float gem_seconds;
-    uint32_t pad[2];
+    uint32_t gem_light_only;  // native_track_bloom's pass
+    uint32_t pad;
+    float gem_light[3];  // DrawItem::light
+    uint32_t pad2;
 };
-static_assert(sizeof(PixelUniforms) == sizeof(shade::ShadeParams) + 320);
+static_assert(sizeof(PixelUniforms) == sizeof(shade::ShadeParams) + 336);
 
 // mesh.hlsl's pixel_flags.x
 enum : uint32_t {
@@ -1310,6 +1313,19 @@ struct GpuRenderer::Impl {
     bool EnsureTargets(uint32_t w, uint32_t h);
     bool EnsureScratch(Scratch& s, uint32_t w, uint32_t h,
                        SDL_GPUTextureFormat format = kColorFormat);
+    // RasterOptions::track_bloom's targets: the highway's light at half the
+    // picture's size (w x h), and blurred at half that
+    struct TrackBloom {
+        SDL_GPUTexture *light = nullptr, *depth = nullptr;
+        SDL_GPUTexture *between = nullptr, *tight = nullptr, *wide = nullptr;
+        uint32_t w = 0, h = 0;
+    };
+    TrackBloom track_bloom;
+    SDL_GPUGraphicsPipeline* track_blur_pipeline = nullptr;
+    bool EnsureTrackBloom();
+    void ReleaseTrackBloom();
+    // adds a blurred one to the overlay
+    SDL_GPUGraphicsPipeline* TrackBloomPipeline(uint32_t samples, SDL_GPUTextureFormat format);
     // grows `b` to hold `bytes`, losing its contents
     bool Reserve(Buffer& b, SDL_GPUBufferUsageFlags usage, uint32_t bytes);
     void ReleaseBuffer(Buffer& b);
@@ -1778,6 +1794,8 @@ bool GpuRenderer::Impl::Create() {
     resolve_pipeline = MakeFullscreenPipeline(resolve_shader, "resolve");
     downsample_pipeline = MakeFullscreenPipeline(downsample_shader, "downsample");
     blur_pipeline = MakeFullscreenPipeline(blur_shader, "blur");
+    track_blur_pipeline =
+        MakeFullscreenPipeline(blur_shader, "the highway's bloom", 1, nullptr, kHdrFormat);
     glare_pipeline = MakeFullscreenPipeline(glare_shader, "glare");
     composite_pipeline = MakeFullscreenPipeline(composite_shader, "composite");
     composite_history_pipeline =
@@ -2008,7 +2026,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
               composite_pipeline, composite_history_pipeline, velocity_pipeline, gamma_pipeline,
               gamma_alpha_pipeline, velocity_object_pipelines[0], velocity_object_pipelines[1],
               velocity_object_pipelines[2], mip_pipeline, crt_pipeline, fxaa_pipeline,
-              flare_pipeline, fsr_easu_pipeline, fsr_rcas_pipeline})
+              flare_pipeline, fsr_easu_pipeline, fsr_rcas_pipeline, track_blur_pipeline})
             if (p) SDL_ReleaseGPUGraphicsPipeline(device, p);
         if (crt_shader) SDL_ReleaseGPUShader(device, crt_shader);
         if (fsr_easu_shader) SDL_ReleaseGPUShader(device, fsr_easu_shader);
@@ -2017,6 +2035,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         if (fxaa_shader) SDL_ReleaseGPUShader(device, fxaa_shader);
         if (flare_shader) SDL_ReleaseGPUShader(device, flare_shader);
         if (flare_tex) SDL_ReleaseGPUTexture(device, flare_tex);
+        ReleaseTrackBloom();
         ReleaseCrt();
         for (SDL_GPUShader*& sh : pixel_variants) {
             if (sh) SDL_ReleaseGPUShader(device, sh);
@@ -2088,6 +2107,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         nullptr;
     for (auto& p : velocity_object_pipelines) p = nullptr;
     resolve_pipeline = downsample_pipeline = blur_pipeline = glare_pipeline = nullptr;
+    track_blur_pipeline = nullptr;
     composite_pipeline = composite_history_pipeline = velocity_pipeline = nullptr;
     gamma_pipeline = gamma_alpha_pipeline = nullptr;
     hdr = {};
@@ -2487,6 +2507,7 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide, b
             const AlphaMode alpha = format == kHdrFormat ? AlphaMode::kLight : AlphaMode::kNone;
             OverlayStartPipeline(samples, true, format);
             OverlayStartPipeline(samples, false, format);
+            TrackBloomPipeline(samples, format);
             for (CullWinding cull :
                  {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
                 for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
@@ -3439,6 +3460,84 @@ bool GpuRenderer::Impl::EnsureScratch(Scratch& s, uint32_t w, uint32_t h,
     if (!s.texture)
         REXLOG_WARN("native view gpu: no {}x{} texture for a blur ({})", w, h, SDL_GetError());
     return s.texture != nullptr;
+}
+
+bool GpuRenderer::Impl::EnsureTrackBloom() {
+    const uint32_t w = std::max(width / 2, 2u), h = std::max(height / 2, 2u);
+    if (track_bloom.light && track_bloom.w == w && track_bloom.h == h) return true;
+    ReleaseTrackBloom();
+    if (!track_blur_pipeline) return false;
+    auto make = [&](uint32_t tw, uint32_t th, SDL_GPUTextureFormat format,
+                    SDL_GPUTextureUsageFlags usage) {
+        SDL_GPUTextureCreateInfo ti{};
+        ti.type = SDL_GPU_TEXTURETYPE_2D;
+        ti.format = format;
+        ti.usage = usage;
+        ti.width = tw;
+        ti.height = th;
+        ti.layer_count_or_depth = 1;
+        ti.num_levels = 1;
+        counts.textures++;
+        return SDL_CreateGPUTexture(device, &ti);
+    };
+    constexpr SDL_GPUTextureUsageFlags kDrawnAndRead =
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    track_bloom.light = make(w, h, kColorFormat, kDrawnAndRead);
+    track_bloom.depth = make(w, h, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+    // floating point, as its faint edges would band in 8 bits
+    for (SDL_GPUTexture** t : {&track_bloom.between, &track_bloom.tight, &track_bloom.wide})
+        *t = make(w / 2, h / 2, kHdrFormat, kDrawnAndRead);
+    track_bloom.w = w;
+    track_bloom.h = h;
+    if (track_bloom.light && track_bloom.depth && track_bloom.between && track_bloom.tight &&
+        track_bloom.wide)
+        return true;
+    REXLOG_WARN("native view gpu: no targets for the highway's bloom ({})", SDL_GetError());
+    ReleaseTrackBloom();
+    return false;
+}
+
+void GpuRenderer::Impl::ReleaseTrackBloom() {
+    if (device)
+        for (SDL_GPUTexture* t : {track_bloom.light, track_bloom.depth, track_bloom.between,
+                                  track_bloom.tight, track_bloom.wide})
+            if (t) SDL_ReleaseGPUTexture(device, t);
+    track_bloom = {};
+}
+
+SDL_GPUGraphicsPipeline* GpuRenderer::Impl::TrackBloomPipeline(uint32_t samples,
+                                                                SDL_GPUTextureFormat format) {
+    // apart from Pipeline()'s and OverlayStartPipeline()'s keys
+    const int key = 1 << 29 | (format == kHdrFormat ? 1 << 26 : 0) | SampleBits(samples);
+    if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
+    SDL_GPUColorTargetDescription target{};
+    target.format = format;
+    SDL_GPUColorTargetBlendState& bs = target.blend_state;
+    bs.enable_blend = true;
+    // screened, which keeps the notes' detail where adding would clip it to
+    // white; HDR's picture goes past white instead
+    bs.src_color_blendfactor = format == kHdrFormat ? SDL_GPU_BLENDFACTOR_ONE
+                                                    : SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_COLOR;
+    bs.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    bs.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    bs.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    bs.color_blend_op = bs.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    SDL_GPUGraphicsPipelineCreateInfo pi{};
+    pi.vertex_shader = fullscreen_shader;
+    pi.fragment_shader = blur_shader;
+    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pi.multisample_state.sample_count = SampleCount(samples);
+    pi.target_info.color_target_descriptions = &target;
+    pi.target_info.num_color_targets = 1;
+    pi.target_info.depth_stencil_format = kDepthFormat;
+    pi.target_info.has_depth_stencil_target = true;
+    SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
+    if (!p) REXLOG_WARN("native view gpu: no pipeline for the highway's bloom ({})", SDL_GetError());
+    pipelines[key] = p;
+    counts.pipelines++;
+    return p;
 }
 
 namespace {
@@ -6381,6 +6480,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
         };
 
+        // native_track_bloom's pass is open: draws leave only their light
+        bool track_light_only = false;
         // one draw into the open pass; `no_z`: target without depth;
         // `shadow_depth`: into a shadow map, depth alone
         auto draw = [&](size_t d, AlphaMode alpha, bool no_z, bool shadow_depth = false,
@@ -6631,6 +6732,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // (not the HUD panel's coverage: PrewarmHud makes none for them);
             // multisampled, the overlay's only (kNone or kLight), as Prewarm makes
             // or a soft particle's; or an animated gem's, which only its variant draws
+            if (track_light_only) sp.flags.x |= shade::kShadeGem;
             const bool animated_gem = (sp.flags.x & shade::kShadeGem) != 0;
             const bool soft_unlit =
                 soft && soft_unlit_shader &&
@@ -6771,6 +6873,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             if (animated_gem) {
                 pu.gem_kind = uint32_t(it.gem);
                 pu.gem_seconds = o.gem_seconds;
+                pu.gem_light_only = track_light_only;
+                std::copy(std::begin(it.light), std::end(it.light), pu.gem_light);
             }
             pu.flags[0] = blend == kBlendSrcAlpha || blend == kBlendSrcAlphaAdd ? kPremultiply : 0;
             if (pass_format == kHdrFormat && (blend == kBlendSrc || blend == kBlendAdd))
@@ -6865,6 +6969,108 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             count_draw();
         };
 
+        // RasterOptions::track_bloom: the light of the highway's notes, tails,
+        // hits and overdrive, drawn alone at half size and blurred twice, a
+        // little and a lot, before the overlay starts; then added over the last
+        // of those draws. The window's frame alone, as the game lays it out.
+        constexpr size_t kNoBloom = ~size_t{0};
+        size_t bloom_after = kNoBloom;
+        auto track_bloom_light = [&] {
+            if (!o.track_bloom || hud || view || crt_now || win_now || ov ||
+                o.view != RasterView::kFinal)
+                return;
+            auto shines = [&](size_t d) {
+                const DrawItem& it = frame.draws[d];
+                return it.gem != GemKind::kNone && it.gem != GemKind::kGlow &&
+                       DrawnToBackBuffer(it) && Drawable(geom_of(d)) && DrawnByOptions(frame, it, o);
+            };
+            size_t last = kNoBloom;
+            for (size_t d = frame.post_boundary; d < frame.draws.size(); d++)
+                if (shines(d)) last = d;
+            if (last == kNoBloom || !EnsureTrackBloom()) return;
+            end_pass();
+            MarkTime(cmd, gpu_timing::kBloom);
+            const uint32_t w = track_bloom.w, h = track_bloom.h;
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = track_bloom.light;
+            ct.load_op = SDL_GPU_LOADOP_CLEAR;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPUDepthStencilTargetInfo dt{};
+            dt.texture = track_bloom.depth;
+            dt.load_op = SDL_GPU_LOADOP_CLEAR;
+            dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+            dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            begin_pass(ct, dt);
+            pass_samples = 1;
+            pass_format = kColorFormat;
+            track_light_only = true;
+            for (size_t d = frame.post_boundary; d <= last; d++) {
+                if (!shines(d)) continue;
+                float vp[4];
+                DepthMap depth_map;
+                PlaceBackBufferDraw(layout, frame, frame.draws[d], w, h, vp, depth_map);
+                if (!std::equal(std::begin(vp), std::end(vp), bound_viewport)) {
+                    const SDL_GPUViewport v{vp[0], vp[1], vp[2], vp[3], 0.0f, 1.0f};
+                    SDL_SetGPUViewport(pass, &v);
+                    std::copy(std::begin(vp), std::end(vp), bound_viewport);
+                }
+                draw(d, AlphaMode::kTexture, true, false, depth_map);
+            }
+            track_light_only = false;
+            end_pass();
+            // 15 taps `step` of a target's texels apart
+            auto blur = [&](SDL_GPUTexture* from, SDL_GPUTexture* to, bool down, float step) {
+                post::PostPass p{};
+                float total = 0;
+                for (int k = 0; k < 15; k++) {
+                    const float at = float(k - 7);
+                    const float weight = std::exp(-at * at / (2 * 3.0f * 3.0f));
+                    p.taps[k] = {down ? 0.0f : at * step / float(w / 2),
+                                 down ? at * step / float(h / 2) : 0.0f, weight, 0};
+                    total += weight;
+                }
+                for (int k = 0; k < 15; k++) p.taps[k].z /= total;
+                p.mode = {0, 0, 15, 0};
+                fullscreen(to, w / 2, h / 2, track_blur_pipeline, {from}, p);
+            };
+            // in texels at 1080 lines, so that it spreads as far at any size
+            const float size = float(height) / 1080.0f;
+            blur(track_bloom.light, track_bloom.between, false, 0.8f * size);
+            blur(track_bloom.between, track_bloom.tight, true, 0.8f * size);
+            blur(track_bloom.tight, track_bloom.between, false, 2.6f * size);
+            blur(track_bloom.between, track_bloom.wide, true, 2.6f * size);
+            bloom_after = last;
+        };
+        auto add_track_bloom = [&] {
+            SDL_GPUGraphicsPipeline* const pipeline =
+                TrackBloomPipeline(pass_samples, pass_format);
+            if (!pipeline) return;
+            const SDL_GPUViewport v{0, 0, float(width), float(height), 0.0f, 1.0f};
+            SDL_SetGPUViewport(pass, &v);
+            std::copy_n(&v.x, 4, bound_viewport);
+            if (scissor_cut) {
+                const SDL_Rect r{0, 0, int(width), int(height)};
+                SDL_SetGPUScissor(pass, &r);
+                scissor_cut = false;
+            }
+            SDL_BindGPUGraphicsPipeline(pass, pipeline);
+            bound = nullptr;
+            post::PostPass p{};
+            p.target = {float(width), float(height), 1.0f / float(width), 1.0f / float(height)};
+            p.mode = {0, 0, 1, 0};
+            for (const auto& [light, strength] :
+                 {std::pair{track_bloom.tight, 0.30f}, std::pair{track_bloom.wide, 0.55f}}) {
+                const SDL_GPUTextureSamplerBinding tb{light, linear_sampler};
+                SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+                p.taps[0] = {0, 0, strength, 0};
+                SDL_PushGPUFragmentUniformData(cmd, 0, &p, sizeof(p));
+                SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            }
+            bound_tex[0] = nullptr;
+            bound_samp[0] = nullptr;
+        };
+
         cams_seen.clear();
         uint32_t last_cam = 0;
         // back buffer draws in their cameras' viewports, layered by z range
@@ -6882,7 +7088,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     // drawn as an instance of its run's head, whose camera it
                     // shares (no depth clear between them)
                     if (!instance_count[d]) continue;
-                    if (!resolved && d >= frame.post_boundary && !resolve()) return false;
+                    if (!resolved && d >= frame.post_boundary) {
+                        if (!resolve()) return false;
+                        track_bloom_light();
+                    }
                     if (resolved && (o.view != RasterView::kFinal || pre_pass || ahead_pass)) break;
                     // the other VR picture's (soft_raster.h's OnHud)
                     if (!DrawnInPart(o, frame, d)) continue;
@@ -6953,6 +7162,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     draw(d, alpha, false, false, depth_map,
                          overlay_whole && !cut && !crt_now && !win_now);
                     draw_profiled = false;
+                    if (d == bloom_after) add_track_bloom();
                     depth_fresh = false;
                 }
                 continue;

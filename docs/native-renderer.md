@@ -65,9 +65,13 @@ In Settings > Display and Settings > Graphics:
   lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead of
   triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
   same. Not how the game looks.
-- **Animated gems** (`native_animated_gems`, off): draws the glass of the notes as moving
-  plasma in each note's own colour, which also lights the track round the note. It covers guitar,
-  bass, keys and drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems.
+- **Animated highway** (`native_animated_gems`, off): draws the glass of the notes as moving
+  plasma in each note's own colour, which also lights the track round the note. It covers
+  guitar, bass, keys and drum gems, hammer-ons, kick bars, Pro Drums cymbals and Pro Keys gems.
+  Long notes' tails are plasma too, brighter while held. Hits light the track, lights pass over
+  the notes' metal, and energy runs along the track in overdrive.
+- **Highway bloom** (`native_track_bloom`, off): the light of notes, tails, hits and overdrive
+  glows past their edges. The game's own bloom covers only the venue.
 - **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
   and the picture dithered, for smoother smoke, haze, glows and dark fades.
 - **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size

@@ -1295,7 +1295,7 @@ class Renderer {
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
-                AnimatedGemsFor(o);
+                HighwayEffectsFor(o);
                 // drawn frame after frame, so these have the frames before
                 o.trails = true;
                 o.post_history = &post_history_;
@@ -3583,9 +3583,10 @@ void CameraEffectsFor(RasterOptions& o) {
     o.velocity = on && motion_blur;
 }
 
-void AnimatedGemsFor(RasterOptions& o) {
+void HighwayEffectsFor(RasterOptions& o) {
     static const auto start = std::chrono::steady_clock::now();
     o.animated_gems = REXCVAR_GET(native_animated_gems);
+    o.track_bloom = REXCVAR_GET(native_track_bloom);
     o.gem_seconds =
         std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }

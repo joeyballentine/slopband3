@@ -17,6 +17,7 @@
 #include <cstring>
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -138,6 +139,7 @@ constexpr uint32_t kParticle_Next = 0x5c;
 constexpr uint32_t kMaxParticles = 16000;  // four verts each, u16 indices
 // Hmx::Object's name (obj/Object.h)
 constexpr uint32_t kObj_Name = 0x18;
+constexpr uint32_t kObj_Dir = 0x1c;
 constexpr uint32_t kMaxName = 64;
 // RndTex and DxTex (rndobj/Tex.h, rnddx9/Tex.h; out/research/m3_render_targets.md)
 constexpr uint32_t kTex_Type = 0x48;
@@ -522,6 +524,15 @@ struct OpenPass {
 struct State {
     // each gem mesh's glow while a draw has it, which keeps the mesh too
     std::unordered_map<const Geometry*, std::weak_ptr<const Geometry>> glows;
+    // for PushHitLight: the last track drawn, each strikeline button's (its
+    // dir) last hit in fast_clock's time, and each track and button mesh's
+    // light, kept as glows are
+    std::optional<DrawItem> track;
+    std::unordered_map<uint32_t, uint64_t> hits;
+    std::map<std::pair<const Geometry*, const Geometry*>, std::weak_ptr<const Geometry>>
+        hit_lights;
+    // tails being played: the game frame each mesh was last one in
+    std::unordered_map<uint32_t, uint64_t> held_tails;
     std::shared_ptr<FrameCapture> building = std::make_shared<FrameCapture>();
     uint32_t cam = 0;
     bool cam_backbuffer = false;
@@ -1385,18 +1396,26 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
         true);
 }
 
-// whether a guest object has this name
-bool NameIs(const Guest& g, uint32_t obj, std::string_view name) {
+// whether a guest object's name starts so
+bool NameStarts(const Guest& g, uint32_t obj, std::string_view name) {
     const uint32_t p = g.U32(obj + kObj_Name);
     if (p < 0x10000u || p >= 0xF0000000u) return false;
     for (uint32_t i = 0; i < name.size(); i++)
         if (g.U8(p + i) != uint8_t(name[i])) return false;
-    return g.U8(p + uint32_t(name.size())) == 0;
+    return true;
+}
+
+// whether a guest object has this name
+bool NameIs(const Guest& g, uint32_t obj, std::string_view name) {
+    return NameStarts(g, obj, name) &&
+           g.U8(g.U32(obj + kObj_Name) + uint32_t(name.size())) == 0;
 }
 
 // DrawItem::gem, by the names of the diffuse texture (a gem skin keeps them)
 // and the material
 GemKind GemKindOf(const Guest& g, uint32_t tex, uint32_t mat) {
+    if (NameIs(g, tex, "gem_tails.tex")) return GemKind::kTail;
+    if (NameIs(g, mat, "overdrive_plane.mat")) return GemKind::kOverdrive;
     if (NameIs(g, tex, "prism_gems.tex"))
         return NameIs(g, mat, "prism_mat_kick.mat") ? GemKind::kKick : GemKind::kGem;
     if (NameIs(g, tex, "prism_gems_hopo.tex")) return GemKind::kHopo;
@@ -1430,6 +1449,8 @@ DrawItem MakeItem(const Guest& g, State& s, Sink& sink, uint32_t mat, uint32_t o
     if (tex && sample_texture && sink.draw_mode != kDrawModeShadowDepth)
         item.tex = CaptureTexture(g, s, sink, tex);
     if (item.tex) item.gem = GemKindOf(g, tex, mat);
+    // the tails' texture has another shape in it, which isn't drawn as light
+    if (item.gem == GemKind::kTail && item.blend != 4) item.gem = GemKind::kNone;
     item.shade = CaptureShade(g, s, sink, mat, blur, default_mat);
     return item;
 }
@@ -1760,7 +1781,43 @@ DrawItem GlowItem(State& s, const DrawItem& gem) {
 }
 
 bool Glows(const DrawItem& item, uint32_t pass) {
-    return item.gem != GemKind::kNone && !pass && REXCVAR_GET(native_animated_gems);
+    return item.gem >= GemKind::kGem && item.gem <= GemKind::kHopo && !pass &&
+           REXCVAR_GET(native_animated_gems);
+}
+
+// Before the draw of a strikeline button whose note was just hit: the light
+// that throws on the track. `track` is the last drawn, which is the button's.
+void PushHitLight(const Guest& g, State& s, Sink& sink, uint32_t mesh, const DrawItem& button) {
+    const auto hit = s.hits.find(g.U32(mesh + kObj_Dir));
+    if (hit == s.hits.end() || !s.track || s.track->cam != button.cam) return;
+    const float at =
+        HitLightAt(float(fast_clock::ElapsedNs(hit->second, fast_clock::NowNs())) * 1e-9f);
+    if (at <= 0.0f) {
+        s.hits.erase(hit);
+        return;
+    }
+    std::weak_ptr<const Geometry>& kept = s.hit_lights[{s.track->geom.get(), button.geom.get()}];
+    std::shared_ptr<const Geometry> geometry = kept.lock();
+    if (!geometry) {
+        auto deferred = std::make_shared<DeferredGeometry>();
+        deferred->faces = true;
+        deferred->light_on = s.track->geom;
+        deferred->light_from = button.geom;
+        auto made = std::make_shared<Geometry>();
+        made->deferred = std::move(deferred);
+        kept = geometry = std::move(made);
+        s.profile.allocs++;
+    }
+    DrawItem light = *s.track;
+    light.geom = std::move(geometry);
+    light.tex = button.tex;
+    light.gem = GemKind::kHitLight;
+    light.blend = 4;  // kBlendSrcAlphaAdd
+    light.cull = 0;
+    light.light[0] = button.world.m[3][0];
+    light.light[1] = button.world.m[3][1];
+    light.light[2] = at;
+    PushDraw(s, sink, std::move(light));
 }
 
 // One material pass of DxMesh::DrawShowing (rb3-xenon rnddx9/Mesh.cpp):
@@ -1819,7 +1876,23 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
     }
     if (default_mat && DiagLog(s.logged_no_mat))
         LogNoMaterial(g, s, *sink, item, "a mesh's pass");
+    if (item.gem == GemKind::kTail) {
+        const auto held = s.held_tails.find(mesh);
+        if (held != s.held_tails.end() && held->second + 1 >= s.game_frame)
+            item.gem = GemKind::kTailHeld;
+    }
+    if (item.gem == GemKind::kOverdrive) {
+        item.light[0] = item.world.m[3][0];
+        item.light[1] = item.world.m[3][1];
+    }
     if (Glows(item, pass)) PushDraw(s, *sink, GlowItem(s, item));
+    if (!pass && REXCVAR_GET(native_animated_gems)) {
+        if (NameIs(g, mat, "surface.mat")) s.track = item;
+        // the button itself: its flames and glass are others
+        if (!s.hits.empty() && item.tex &&
+            NameStarts(g, g.U32(mat + kMat_DiffuseTex), "gem_smasher"))
+            PushHitLight(g, s, *sink, mesh, item);
+    }
     PushDraw(s, *sink, std::move(item));
 }
 
@@ -3248,6 +3321,41 @@ extern "C" REX_FUNC(DxMesh__DrawShowing) {
     RecordTimer timer;
     CaptureMesh(base, mesh, REX_LOAD_U32(mesh + kMesh_Mat), 0, false);
 }
+
+// Tail::Poll: which meshes are tails being played (state 2)
+extern "C" void __imp__Tail__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(Tail__Poll) {
+    const uint32_t tail = ctx.r3.u32;
+    __imp__Tail__Poll(ctx, base);
+    if (!Recording() || REX_LOAD_U32(tail + 24) != 2) return;
+    std::lock_guard lock(g_state_mutex);
+    State& s = S();
+    for (const uint32_t mesh : {REX_LOAD_U32(tail + 8), REX_LOAD_U32(tail + 12)})
+        s.held_tails[mesh] = s.game_frame;
+}
+
+// GemSmasher's hits: when each strikeline button (its dir) was last hit
+#define BAND3_SMASHER_HIT(name)                                        \
+    extern "C" void __imp__GemSmasher__##name(PPCContext&, uint8_t*);  \
+    extern "C" REX_FUNC(GemSmasher__##name) {                          \
+        const uint32_t dir = REX_LOAD_U32(ctx.r3.u32 + 4);             \
+        __imp__GemSmasher__##name(ctx, base);                          \
+        if (!dir || !Recording()) return;                              \
+        std::lock_guard lock(g_state_mutex);                           \
+        S().hits[dir] = band3::fast_clock::NowNs();                    \
+    }
+BAND3_SMASHER_HIT(Hit)
+BAND3_SMASHER_HIT(HitBonus)
+BAND3_SMASHER_HIT(HitChord)
+BAND3_SMASHER_HIT(HitChordBonus)
+BAND3_SMASHER_HIT(HitDrum)
+BAND3_SMASHER_HIT(HitDrumBonus)
+BAND3_SMASHER_HIT(HitCymbal)
+BAND3_SMASHER_HIT(HitCymbalBonus)
+BAND3_SMASHER_HIT(CodaHit)
+BAND3_SMASHER_HIT(CodaHitChord)
+BAND3_SMASHER_HIT(FillHit)
+#undef BAND3_SMASHER_HIT
 
 // DxMesh::DrawFaces (r3 the geometry owner): one pass of the running
 // DrawShowing, material g_selected_mat. Outside one, RndTexBlender's are

@@ -70,6 +70,9 @@ struct DeferredGeometry {
     std::unique_ptr<struct FurShell> fur;
     // a gem's glow: likewise, made from the gem's mesh by GemGlow
     std::shared_ptr<const struct Geometry> glow_of;
+    // a hit's light: likewise, the track's mesh coloured from the strikeline
+    // button's by HitLight
+    std::shared_ptr<const struct Geometry> light_on, light_from;
 };
 
 // ShaderType kUnwrapUVShader, which RndTexBlender draws its controllers'
@@ -159,6 +162,29 @@ inline void GemGlow(const Geometry& gem, Geometry& out) {
             const uint16_t a = uint16_t(j * 4 + i);
             for (int k : {0, 1, 5, 0, 5, 4}) out.indices.push_back(uint16_t(a + k));
         }
+}
+
+// The light a hit throws on the track (native_animated_gems): the track's own
+// surface, so that the light follows its curve and ends at its rails. Every uv
+// is the one place on `button`'s part of its texture where its colour is:
+// its frame's left side, halfway up.
+inline constexpr float kButtonFrameU = 0.055f;
+inline void HitLight(const Geometry& track, const Geometry& button, Geometry& out) {
+    if (button.verts.empty()) return;
+    const auto [low, high] =
+        std::minmax_element(button.verts.begin(), button.verts.end(),
+                            [](const Vertex& a, const Vertex& b) { return a.uv[1] < b.uv[1]; });
+    const float v = (low->uv[1] + high->uv[1]) / 2.0f;
+    out.verts = track.verts;
+    out.indices = track.indices;
+    for (Vertex& p : out.verts) p.uv[0] = kButtonFrameU, p.uv[1] = v;
+}
+
+// How bright a hit's light is `seconds` after it, 1 to 0
+inline constexpr float kHitLightSeconds = 0.35f;
+inline float HitLightAt(float seconds) {
+    const float left = std::clamp(1.0f - seconds / kHitLightSeconds, 0.0f, 1.0f);
+    return left * left;
 }
 
 inline void DeformFur(const FurShell& fur, std::vector<Vertex>& verts) {
@@ -563,8 +589,8 @@ class ShadeList {
     std::vector<uint64_t> hashes_;
 };
 
-// Which part of a note a draw is, for native_animated_gems; gem.hlsli has the
-// same numbers
+// Which part of the highway a draw is, for native_animated_gems; gem.hlsli has
+// the same numbers
 enum class GemKind : uint8_t {
     kNone,
     kGem,     // a guitar, bass, keys or drum gem
@@ -573,6 +599,10 @@ enum class GemKind : uint8_t {
     kKey,     // a Pro Keys gem
     kHopo,    // a hammer-on or pull-off
     kGlow,    // the light round any of them, which band3 adds (GemGlow)
+    kTail,       // a long note's tail
+    kTailHeld,   // one being played
+    kHitLight,   // the light of a hit on the track, which band3 adds (HitLight)
+    kOverdrive,  // the plane the game lays over the track in overdrive
 };
 
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,
@@ -620,7 +650,15 @@ struct DrawItem {
     uint8_t draw_mode = 0;
     // kNone in old captures
     GemKind gem = GemKind::kNone;
+    // a kHitLight's: where the button is (x, y in the world) and HitLightAt;
+    // a kOverdrive's: where the track is
+    float light[3] = {};
 };
+
+// whether band3 adds this draw, for native_animated_gems
+inline bool AddedLight(GemKind gem) {
+    return gem == GemKind::kGlow || gem == GemKind::kHitLight;
+}
 
 inline constexpr uint8_t kCullFront = 1, kCullBack = 2, kCullFrontIsCw = 4;
 // whether this cull mode drops a triangle with that screen winding (y down)

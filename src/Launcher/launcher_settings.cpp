@@ -600,8 +600,12 @@ constexpr Setting kSettings[] = {
      .about = "The emulated GPU draws this many times the console's 1280 x 720 each way. "
               "Each step asks much more of the graphics card."},
     {.cvar = "native_animated_gems", .category = kGraphics, .section = "Effects",
-     .label = "Animated gems", .widget = kCheckbox, .renderers = kWithNative,
-     .about = "Notes glow with moving plasma, as in Rock Band 4."},
+     .label = "Animated highway", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Notes and their tails glow with moving plasma, hits light the track, and "
+              "overdrive runs along it."},
+    {.cvar = "native_track_bloom", .category = kGraphics, .section = "Effects",
+     .label = "Highway bloom", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The light of notes, tails and hits glows past their edges."},
     {.cvar = "disable_approximate_lights", .category = kGraphics, .section = "Effects",
      .label = "Approximate lighting", .widget = kCombo, .choices = kOnWhenFalse,
      .about = "The game's approximate lighting on characters. Off, the default, works around "

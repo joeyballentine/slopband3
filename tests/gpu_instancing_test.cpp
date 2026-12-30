@@ -87,6 +87,7 @@ TEST_CASE("each field but world breaks a run") {
         {"cull", [](DrawItem& d) { d.cull = kCullBack; }},
         {"draw_mode", [](DrawItem& d) { d.draw_mode = kDrawModeShadowDepth; }},
         {"gem", [](DrawItem& d) { d.gem = GemKind::kGem; }},
+        {"light", [](DrawItem& d) { d.light[2] = 0.5f; }},
         {"rect_shader", [](DrawItem& d) { d.rect_shader = 6; }},
         {"mip_level", [](DrawItem& d) { d.mip_level = 1; }},
         {"bones", [](DrawItem& d) { d.bones.push_back(Translate(1)); }},

@@ -283,7 +283,8 @@ inline bool SameInstanceState(const DrawItem& a, const DrawItem& b) {
            a.shade == b.shade && a.target == b.target && a.cam == b.cam && a.blend == b.blend &&
            a.z_mode == b.z_mode && a.prelit == b.prelit && a.alpha_cut == b.alpha_cut &&
            a.alpha_threshold == b.alpha_threshold && a.cull == b.cull &&
-           a.draw_mode == b.draw_mode && a.gem == b.gem && a.rect_shader < 0 &&
+           a.draw_mode == b.draw_mode && a.gem == b.gem &&
+           std::memcmp(a.light, b.light, sizeof(a.light)) == 0 && a.rect_shader < 0 &&
            b.rect_shader < 0 &&
            a.mip_level == 0 && b.mip_level == 0 && a.bones.empty() && b.bones.empty() &&
            std::memcmp(&a.view_proj, &b.view_proj, sizeof(a.view_proj)) == 0 &&

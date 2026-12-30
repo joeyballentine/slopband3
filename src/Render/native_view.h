@@ -209,9 +209,9 @@ void ScaleForPicture(RasterOptions& o);
 // (native_post_effects, and native_bloom, native_depth_of_field and
 // native_motion_blur within it)
 void CameraEffectsFor(RasterOptions& o);
-// sets o's animated_gems and gem_seconds, the motion's time now
-// (native_animated_gems)
-void AnimatedGemsFor(RasterOptions& o);
+// sets o's animated_gems, track_bloom and gem_seconds, the motion's time now
+// (native_animated_gems, native_track_bloom)
+void HighwayEffectsFor(RasterOptions& o);
 // For the harness's screenshot: the newest frame the window showed (or the
 // newest drawn, if minimized), waiting up to `wait` for the first. Returns an
 // error, or empty. Any thread.

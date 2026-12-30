@@ -118,6 +118,9 @@ VK_BINDING(0, 3) cbuffer PixelUniforms : register(b0, space3) {
     // with kShadeGem: scene_capture.h's GemKind, its motion's time
     uint gem_kind;
     float gem_seconds;
+    // native_track_bloom's pass: what shines alone, black for the rest
+    uint gem_light_only;
+    float3 gem_light;  // DrawItem::light
 };
 
 // For PSSpotCone, which still takes its texture and alpha cut from
@@ -510,12 +513,29 @@ float4 PSMain(PixelIn i) : SV_Target0 {
     float transmit;
     float4 c = MeshColor(i, transmit);
 #ifdef SHADE_GEM
-    const float3 colour = Texel(tex, GemColourUv(i.uv), tex_layer[0].x, tex_size[0].xy).rgb;
-    if (gem_kind == kGemGlow)
-        c.rgb = GemGlow(colour, i.uv);
-    else
+    const float3 colour =
+        Texel(tex, GemColourUv(gem_kind, i.uv), tex_layer[0].x, tex_size[0].xy).rgb;
+    const bool light_only = gem_light_only != 0u;
+    if (gem_kind == kGemGlow) {
+        c.rgb = light_only ? 0.0 : GemGlow(colour, i.uv);
+    } else if (gem_kind == kGemTail || gem_kind == kGemTailHeld) {
+        c.rgb = GemTail(colour, i.uv, i.wpos.y, float2(fwidth(i.uv.y), fwidth(i.wpos.y)),
+                        gem_kind == kGemTailHeld, gem_seconds);
+    } else if (gem_kind == kGemHitLight) {
+        c = float4(GemHitLight(colour, i.wpos.xy, gem_light), 1.0);
+    } else if (gem_kind == kGemOverdrive) {
+        // added to the game's pattern, whatever that covers of the track, and
+        // fading in and out with it
+        const float shown = ps_shade.color.a;
+        const float3 energy =
+            GemOverdrive(i.wpos.xy - gem_light.xy, fwidth(i.wpos.xy), gem_seconds) * shown;
+        const float a = max(c.a, 0.4 * max(energy.r, max(energy.g, energy.b)));
+        c.rgb = ((light_only ? 0.0 : c.rgb * c.a) + energy) / max(a, 1e-3);
+        c.a = a;
+    } else {
         c.rgb = AnimatedGem(gem_kind, c.rgb, colour, i.uv, fwidth(i.uv), normalize(i.nrm),
-                            normalize(ps_shade.eye.xyz - i.wpos), gem_seconds);
+                            i.wpos - ps_shade.eye.xyz, gem_seconds, light_only);
+    }
 #endif
     return FinishMesh(c, transmit);
 }

@@ -1042,6 +1042,62 @@ TEST_CASE("a gem's glow is a flat sheet round it, in the gem's own cell of its t
     CHECK(corners == 4);
 }
 
+TEST_CASE("a hit's light is the track's surface in the button's colour") {
+    auto track = std::make_shared<Geometry>();
+    for (float x : {-9.8f, 0.0f, 9.8f}) {
+        Vertex p{};
+        p.pos[0] = x, p.pos[1] = 20.0f, p.pos[2] = -std::abs(x) / 20.0f;
+        p.uv[0] = x, p.uv[1] = 0.5f;
+        track->verts.push_back(p);
+    }
+    track->indices = {0, 1, 2};
+    // the texture's second of five rows
+    auto button = std::make_shared<Geometry>();
+    for (float v : {0.39f, 0.21f, 0.33f}) {
+        Vertex p{};
+        p.uv[0] = 0.9f, p.uv[1] = v;
+        button->verts.push_back(p);
+    }
+
+    Geometry light;
+    light.deferred = std::make_shared<DeferredGeometry>();
+    light.deferred->light_on = track;
+    light.deferred->light_from = button;
+    DecodeDeferred(light);
+
+    CHECK(light.indices == track->indices);
+    REQUIRE(light.verts.size() == track->verts.size());
+    for (size_t i = 0; i < light.verts.size(); i++) {
+        for (int k = 0; k < 3; k++) CHECK(light.verts[i].pos[k] == track->verts[i].pos[k]);
+        CHECK(light.verts[i].uv[0] == doctest::Approx(kButtonFrameU));
+        CHECK(light.verts[i].uv[1] == doctest::Approx(0.3f));
+    }
+}
+
+TEST_CASE("a hit's light decodes the meshes it's made of first") {
+    auto track = DeferredMesh(4, 6), button = DeferredMesh(3, 5);
+    Geometry light;
+    light.deferred = std::make_shared<DeferredGeometry>();
+    light.deferred->light_on = track;
+    light.deferred->light_from = button;
+    DecodeDeferred(light);
+    CHECK(button->verts.size() == 3);
+    CHECK(light.verts.size() == 4);
+}
+
+TEST_CASE("a hit's light starts whole, only fades, and goes out") {
+    CHECK(HitLightAt(0.0f) == 1.0f);
+    float before = 1.0f;
+    for (float t = 0.01f; t < kHitLightSeconds; t += 0.01f) {
+        const float now = HitLightAt(t);
+        CHECK(now < before);
+        CHECK(now > 0.0f);
+        before = now;
+    }
+    CHECK(HitLightAt(kHitLightSeconds) == 0.0f);
+    CHECK(HitLightAt(60.0f) == 0.0f);
+}
+
 TEST_CASE("a gem's glow decodes the gem's mesh first") {
     auto gem = DeferredMesh(3, 5);
     Geometry glow;
