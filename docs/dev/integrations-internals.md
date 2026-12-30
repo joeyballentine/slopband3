@@ -198,7 +198,7 @@ Served only on your network, for `/karaoke` and other pages:
 `web/sing.html` is the page, with `sing_model.js` (its clock, parts and pitch detection, tested by
 `node --test tools/test_sing_model.js`) and `sing_capture.js` (the audio worklet that records and
 the worker that sends). All of this is over HTTPS, on the web server's own port: a connection
-whose first byte is a TLS ClientHello gets HTTPS, and only these paths.
+whose first byte is a TLS ClientHello gets HTTPS, and only these paths and `/party/style.css`.
 
 | Request | Answer |
 |---|---|
@@ -219,6 +219,9 @@ where the song is as the singer hears it, calibration included. The page keeps i
   slightly over or under 48 kHz to follow the phone's clock.
 - **Scoring:** the game judges vocals at the time `VocalPlayer::GetCompensatedTime` returns. band3
   takes the phones' delay off it (`src/Hooks/usb_mic.cpp`).
+- **The singer:** `src/Hooks/auto_singer.cpp` turns on the modifier `mod_auto_vocals` while a phone
+  sings, or the party queue's song has vocals signed up for, and nobody in the band does. The game
+  always gives that singer Medium; band3 sets the difficulty signed up for.
 - **Limits:** 48 HTTPS connections, 16 from one address, 300 requests a second on each. One phone
   sings a part, and lets go after five seconds without audio.
 - **Linux and macOS:** `src/Net/tls_server.cpp` has no HTTPS there, so `/sing` is a 404.

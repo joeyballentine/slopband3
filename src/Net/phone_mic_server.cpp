@@ -207,6 +207,11 @@ std::string Audio(std::string_view target, std::string_view samples) {
     return StateJson(taken ? "" : "gone", token);
 }
 
+bool Singing() {
+    std::lock_guard lock(g_mutex);
+    return std::ranges::contains(g_phones.Taken(), true);
+}
+
 void Tick() {
     std::lock_guard lock(g_mutex);
     g_phones.Expire(Clock::now());

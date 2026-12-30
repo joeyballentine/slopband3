@@ -262,12 +262,16 @@ words to sing.
    a page the microphone only over HTTPS, and band3 makes its own certificate for it. The browser
    asks again if this PC's address changes.
 4. Pick **Lead**, **Harmony 2** or **Harmony 3**, and allow the microphone.
-5. Choose Solo or Harmony in the game.
+
+A phone doesn't use up a player. If nobody in the band has a microphone's controller or has picked
+vocals, the game adds a singer from the next song on, as **All Instruments Mode** does, and everyone
+else keeps their instrument. The singer leaves when the phones do.
 
 One phone sings each part, so up to three can sing together. A phone takes the place of the
 system's default microphone, but not of one named in `usb_mic_devices`.
 
 - The game doesn't play phones' voices back.
+- The added singer gets harmonies on songs that have them. Online play has no added singer.
 - band3 takes the phone's delay into account when the game scores it. With a microphone from
   `usb_mic_devices` singing as well, it can't: the game judges all the singers at one moment.
 - Keep the page open and the phone awake. band3 lets go of a phone that sends nothing for five

@@ -26,6 +26,8 @@ std::shared_ptr<net::tls::Server> Tls();
 std::string Api(std::string_view body);
 // POST /sing/audio?token=&at=&delay=, its body 16-bit little-endian samples
 std::string Audio(std::string_view target, std::string_view samples);
+// whether any phone is
+bool Singing();
 // often: lets go of the phones that have gone
 void Tick();
 
