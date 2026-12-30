@@ -80,25 +80,29 @@ struct GemPalette {
     float3 deep, body, hot;
 };
 
-// one blue from 195 to 245: the gems' texture has a lighter one than the tails'
-// and the strikeline's
-static const int kGemHues = 8;
-static const float kGemHue[kGemHues] = {0.0, 25.0, 56.0, 130.0, 195.0, 245.0, 290.0, 360.0};
+// one yellow from 43 to 57, as the tails' is more golden than the gems', and one
+// blue from 195 to 245: the gems' texture has a lighter one than the tails' and
+// the strikeline's
+static const int kGemHues = 9;
+static const float kGemHue[kGemHues] = {0.0, 25.0, 43.0, 57.0, 130.0, 195.0, 245.0, 290.0, 360.0};
 static const float3 kGemDeep[kGemHues] = {
     float3(0.085, 0.004, 0.004), float3(0.070, 0.022, 0.002), float3(0.075, 0.062, 0.002),
+    float3(0.075, 0.062, 0.002),
     float3(0.010, 0.050, 0.004), float3(0.004, 0.030, 0.060), float3(0.004, 0.030, 0.060),
     float3(0.045, 0.004, 0.060),
     float3(0.085, 0.004, 0.004)};
 static const float3 kGemBody[kGemHues] = {
     float3(0.82, 0.07, 0.02), float3(0.80, 0.32, 0.02), float3(0.66, 0.56, 0.03),
+    float3(0.66, 0.56, 0.03),
     float3(0.20, 0.62, 0.02), float3(0.03, 0.42, 0.68), float3(0.03, 0.42, 0.68),
     float3(0.50, 0.07, 0.72),
     float3(0.82, 0.07, 0.02)};
 static const float3 kGemHot[kGemHues] = {
-    float3(1.00, 0.42, 0.20), float3(1.00, 0.80, 0.32), float3(1.00, 0.98, 0.50),
-    float3(0.80, 1.00, 0.14), float3(0.36, 0.93, 1.00), float3(0.36, 0.93, 1.00),
-    float3(0.95, 0.55, 1.00),
-    float3(1.00, 0.42, 0.20)};
+    float3(1.00, 0.30, 0.14), float3(1.00, 0.68, 0.16), float3(1.00, 0.97, 0.26),
+    float3(1.00, 0.97, 0.26),
+    float3(0.70, 1.00, 0.12), float3(0.28, 0.92, 1.00), float3(0.28, 0.92, 1.00),
+    float3(0.92, 0.42, 1.00),
+    float3(1.00, 0.30, 0.14)};
 
 GemPalette GemPaletteOf(float3 c) {
     const float high = max(c.r, max(c.g, c.b));
@@ -125,12 +129,22 @@ GemPalette GemPaletteOf(float3 c) {
     return p;
 }
 
+// `c` dimmed to what the target can show. Clipping each channel by itself would
+// turn a bright yellow white
+float3 GemClip(float3 c) {
+#ifdef HDR_TARGET
+    return c;
+#else
+    return c / max(1.0, max(c.r, max(c.g, c.b)));
+#endif
+}
+
 float3 GemRamp(GemPalette p, float heat) {
     // the gaps keep some of the glow, so that a note is its colour however far
     // they have spread
     float3 c = lerp(p.deep, p.body, lerp(0.16, 1.0, smoothstep(0.18, 0.80, heat)));
-    c = lerp(c, p.hot, smoothstep(0.62, 1.10, heat));
-    return c + p.hot * 0.85 * smoothstep(0.95, 1.70, heat);
+    c = lerp(c, p.hot, smoothstep(0.62, 1.50, heat));
+    return GemClip(c + p.hot * 0.85 * smoothstep(1.20, 2.10, heat));
 }
 
 // how fast a note's plasma moves
@@ -164,7 +178,7 @@ float3 GemGlass(uint kind, GemPalette palette, float2 at, float2 pixel, float3 n
     const float facing = kick ? 1.0 : saturate(dot(n, v));
     // the plasma gathers in the middle of the glass, darker towards the metal
     const float middle = kick ? ends : 1.0 - smoothstep(0.08, 0.37, abs(x));
-    heat *= lerp(0.45, 1.12, middle) * lerp(0.55, 1.0, smoothstep(0.0, 0.5, facing));
+    heat *= lerp(0.45, 1.32, middle) * lerp(0.55, 1.0, smoothstep(0.0, 0.5, facing));
 
     const float line_width = max(0.028, pixel.y * turn.y);
     const float line_at = (around - 1.17) / line_width;
@@ -248,17 +262,21 @@ static const float kTailCell = 14.0 / 128.0;
 // to 1, which spreads them
 float3 GemStrand(GemPalette palette, float across, float along, float whammy,
                  float2 pixel, bool inner, float t) {
-    const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.66, whammy);
-    const float from = abs(across - swing * sin(along * 0.20 + t * 3.2));
-    const float width = 0.085;
-    const float soft = max(pixel.x, 0.05);
+    // the bends run to the player, and their unevenness with them. Both strands
+    // share where they cross, but not how far each swings
+    const float bend = along * 0.20 + t * 3.2;
+    const float turn = bend + 1.3 * GemNoise(float3(bend * 0.45, 21.0, t * 0.3));
+    const float vary = 1.0 + 0.75 * GemNoise(float3(bend * 0.60, inner ? 7.0 : 0.0, t * 0.4));
+    const float swing = (inner ? 0.66 : 1.0) * lerp(0.24, 0.62, whammy) * vary;
+    const float from = abs(across - swing * sin(turn));
+    const float width = 0.055;
+    const float soft = max(pixel.x, 0.04);
     const float core = 1.0 - smoothstep(width - soft, width + soft, from);
     // energy running along it to the player
     const float run = 0.90 + 0.35 * GemNoise(float3(along * 0.55 + t * 9.0, 3.0, t * 1.3));
-    const float near = saturate(1.0 - from / 0.55);
-    const float edge = saturate((1.0 - abs(across)) * 4.0);
-    return ((palette.hot * 0.75 + 0.12) * core * run + palette.body * 0.70 * near * near * near) *
-           edge * (inner ? 0.62 : 1.0);
+    const float glow = 1.00 * exp(-from * 9.0) + 0.50 * exp(-from * 3.2);
+    const float edge = smoothstep(0.0, 0.6, 1.0 - abs(across));
+    return (palette.hot * 0.95 * core * run + palette.body * glow) * edge * (inner ? 0.62 : 1.0);
 }
 
 // `along`: the track's distance here, which the plasma keeps to. Added to the
@@ -276,8 +294,8 @@ float3 GemTail(uint kind, float3 colour, float2 uv, float along, float2 pixel, b
     const float2 p = float2(across * 1.5, along * 0.20 + t * 0.3);
     const float blur = length(float2(pixel.x * 1.5, pixel.y * 0.20));
     const float heat = 0.40 + 0.85 * GemPlasma(p, t, blur);
-    const float kCore = 0.14;
-    const float soft = max(pixel.x, 0.06);
+    const float kCore = 0.11;
+    const float soft = max(pixel.x, 0.05);
     const float core = 1.0 - smoothstep(kCore - soft, kCore + soft, abs(across));
     const float round = sqrt(saturate(1.0 - across * across / (kCore * kCore)));
     const float past = saturate(1.0 - abs(across) / 0.5);
