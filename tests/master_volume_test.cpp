@@ -99,6 +99,15 @@ TEST_CASE("master volume: a gain over 1 is limited, the peak with it") {
     CHECK(peak == doctest::Approx(-At(data, 1)));
 }
 
+TEST_CASE("master volume: a limited mix at a gain of 1 only has its peaks rounded off") {
+    std::vector<uint8_t> data = BigEndian({0.5f, 1.3f, -1.3f});
+    const float peak = ScaleBigEndianFloats(data.data(), 3, 1.0f, true);
+    CHECK(At(data, 0) == 0.5f);
+    CHECK(At(data, 1) == SoftLimit(1.3f));
+    CHECK(At(data, 2) == -At(data, 1));
+    CHECK(peak < 1.0f);
+}
+
 TEST_CASE("master volume: big-endian floats scaled in place, and their peak") {
     std::vector<uint8_t> data = BigEndian({0.5f, -0.8f, 0.0f, 0.25f});
     CHECK(ScaleBigEndianFloats(data.data(), 4, 0.5f) == doctest::Approx(0.4f));

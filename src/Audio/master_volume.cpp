@@ -49,18 +49,19 @@ float GainFor(int percent, bool muted) {
     return level * level;
 }
 
-float ScaleBigEndianFloats(uint8_t* data, size_t count, float gain) {
+float ScaleBigEndianFloats(uint8_t* data, size_t count, float gain, bool limit) {
+    limit |= gain > 1.0f;
     float peak = 0.0f;
     for (size_t i = 0; i < count; i++) {
         uint8_t* at = data + i * 4;
         uint32_t bits;
         std::memcpy(&bits, at, 4);
         float sample = std::bit_cast<float>(std::byteswap(bits));
-        if (gain != 1.0f) {
+        if (gain != 1.0f || limit) {
             sample *= gain;
             // louder than the game made it: rounded off short of full scale
             // instead of clipping
-            if (gain > 1.0f) sample = SoftLimit(sample);
+            if (limit) sample = SoftLimit(sample);
             bits = std::byteswap(std::bit_cast<uint32_t>(sample));
             std::memcpy(at, &bits, 4);
         }

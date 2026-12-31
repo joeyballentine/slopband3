@@ -17,6 +17,7 @@
 #include "src/Audio/mix_low_pass.h"
 #include "src/Audio/mix_recorder.h"
 #include "src/Groovy/groovy_sender.h"
+#include "src/Hooks/overdrive_audio.h"
 #include "src/Net/lan_play.h"
 #include "src/Party/queue_preview.h"
 #include "src/Video/visualizer.h"
@@ -54,7 +55,8 @@ extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
         // the mute as a gain of 0 on top of band3's volume, so the CRT copy below
         // is silent too and the meter reads 0
         const float gain = band3::audio::MasterGain() * (lan_mute ? 0.0f : 1.0f);
-        band3::audio::NoteMixPeak(band3::audio::ScaleBigEndianFloats(base + samples, kBlockSamples, gain));
+        band3::audio::NoteMixPeak(band3::audio::ScaleBigEndianFloats(
+            base + samples, kBlockSamples, gain, band3::overdrive_audio::Boosting()));
     }
     if (samples && band3::groovy::CrtAudioWanted()) band3::groovy::PushCrtAudio(base + samples);
     if (sdk) sdk(ctx, base);

@@ -65,6 +65,11 @@ REXCVAR_DEFINE_STRING(ingame_sounds, "rb3", "Band3/Audio",
     "sfx/classic/gen/ingame_bank.milo_xbox in the game folder, with Rock Band 3's for any they "
     "didn't have). Applies the next time the game loads its sounds");
 
+REXCVAR_DEFINE_BOOL(overdrive_audio, true, "Band3/Audio",
+    "Make a player's part a little louder in overdrive, with some reverb (drums, keys, pro guitar "
+    "and vocals; the game has its own for guitar), and the crowd louder. A part without audio of "
+    "its own in the song only raises the crowd");
+
 REXCVAR_DEFINE_STRING(credits_movie, "game", "Band3/Videos",
     "Choose the end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from "
     "videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random "

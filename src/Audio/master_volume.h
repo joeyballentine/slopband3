@@ -11,7 +11,8 @@
 //
 // On top of it, the saved volume setting (game_volume, the launcher's Audio >
 // Output > Volume): a plain multiplier, 100 = the game's own level, up to
-// kMaxLevel. Above 100 the game's mix is soft-limited so it doesn't clip.
+// kMaxLevel. Above 100, and while overdrive_audio makes a part louder, the
+// game's mix is soft-limited so it doesn't clip.
 
 namespace band3::audio {
 
@@ -39,9 +40,9 @@ float MasterGain();
 float GainFor(int percent, bool muted);
 
 // `count` big-endian floats at `data` (the game's mix, as the guest has it)
-// multiplied by `gain` in place, through SoftLimit when `gain` is over 1; the
-// largest magnitude after, for the meter
-float ScaleBigEndianFloats(uint8_t* data, size_t count, float gain);
+// multiplied by `gain` in place, through SoftLimit when `gain` is over 1 or
+// `limit` is set; the largest magnitude after, for the meter
+float ScaleBigEndianFloats(uint8_t* data, size_t count, float gain, bool limit = false);
 
 // the largest sample magnitude of the last block of the game's mix, after the
 // gain (the test harness's state shows it: test runs are muted)

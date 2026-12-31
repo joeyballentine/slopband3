@@ -779,6 +779,10 @@ constexpr Setting kSettings[] = {
               "the count-in clicks. Classic needs Rock Band 1 and 2's sounds in the game "
               "folder's sfx\\classic, and uses Rock Band 3's for any they didn't have. Applies "
               "from the next launch."},
+    {.cvar = "overdrive_audio", .category = kAudio, .section = "Sounds",
+     .label = "Louder overdrive", .widget = kCheckbox,
+     .about = "Make a player's part louder in overdrive, with some reverb, and the crowd cheer "
+              "louder."},
     {.cvar = "usb_mic_devices", .category = kAudio, .section = "Microphones",
      .label = "Microphones", .widget = kMicSlots, .shown_when = kWithUsbMics,
      .about = "Choose the microphone each singer uses. With none chosen, the first singer uses "

@@ -151,6 +151,7 @@ add_executable(band3_tests
     unbaked_ao_test.cpp
     classic_clothes_test.cpp
     classic_sounds_test.cpp
+    overdrive_audio_test.cpp
     mix_recorder_test.cpp
     mix_low_pass_test.cpp
     overshell_pc_menu_test.cpp
