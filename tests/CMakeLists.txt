@@ -83,6 +83,7 @@ add_executable(band3_tests
     char_inspect_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
+    sharp_art_test.cpp
     texture_cache_test.cpp
     deluxe_own_player_test.cpp
     bitmap_readback_test.cpp
@@ -411,6 +412,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Render/frame_compose.cpp
     ${BAND3_ROOT}/src/Render/post_model.cpp
     ${BAND3_ROOT}/src/Render/shade_model.cpp
+    ${BAND3_ROOT}/src/Render/sharp_art.cpp
     ${BAND3_ROOT}/src/Render/soft_raster.cpp
     ${BAND3_ROOT}/src/Render/spot_model.cpp
     ${BAND3_ROOT}/src/Render/vr_pose.cpp

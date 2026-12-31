@@ -518,7 +518,7 @@ float4 PSMain(PixelIn i) : SV_Target0 {
     float4 c = MeshColor(i, transmit);
 #ifdef SHADE_GEM
     const float3 colour =
-        Texel(tex, GemColourUv(gem_kind, i.uv), tex_layer[0].x, tex_size[0].xy).rgb;
+        Texel(tex, GemColourUv(gem_kind, i.uv, gem_light), tex_layer[0].x, tex_size[0].xy).rgb;
     const bool light_only = gem_light_only != 0u;
     if (gem_kind == kGemGlow) {
         c.rgb = light_only ? 0.0 : GemGlow(colour, i.uv);
@@ -528,6 +528,8 @@ float4 PSMain(PixelIn i) : SV_Target0 {
                         float2(fwidth(i.uv.y), fwidth(i.wpos.y)), gem_light, gem_seconds);
     } else if (gem_kind == kGemHitLight) {
         c = float4(GemHitLight(colour, i.wpos.xy, gem_light), 1.0);
+    } else if (gem_kind == kGemButtonLight) {
+        c = GemButtonLight(c.rgb, colour, i.uv, fwidth(i.uv), gem_light, gem_seconds, light_only);
     } else {
         c.rgb = AnimatedGem(gem_kind, c.rgb, colour, i.uv, fwidth(i.uv), normalize(i.nrm),
                             i.wpos - ps_shade.eye.xyz, i.tan, gem_seconds, light_only);

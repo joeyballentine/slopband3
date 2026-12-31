@@ -180,6 +180,20 @@ inline void HitLight(const Geometry& track, const Geometry& button, Geometry& ou
     for (Vertex& p : out.verts) p.uv[0] = kButtonFrameU, p.uv[1] = v;
 }
 
+// The light in a strikeline button `seconds` after its hit, 1 to 0
+// (native_sharp_strikeline)
+inline float ButtonLightAt(float seconds) {
+    constexpr float kFull = 0.03f, kCooling = 0.5f;
+    const float left = std::clamp(1.0f - (seconds - kFull) / kCooling, 0.0f, 1.0f);
+    return std::pow(left, 1.7f);
+}
+
+// how grey one is `seconds` after a miss, 1 to 0
+inline float ButtonMissAt(float seconds) {
+    constexpr float kMissed = 0.35f;
+    return std::clamp(1.0f - seconds / kMissed, 0.0f, 1.0f);
+}
+
 // How bright a hit's light is `seconds` after it, 1 to 0
 inline constexpr float kHitLightSeconds = 0.35f;
 inline float HitLightAt(float seconds) {
@@ -340,6 +354,9 @@ struct BlockPixels {
     std::once_flag rgba_once;
 };
 
+struct SharpMatch;
+enum class SharpArt : uint8_t;
+
 struct Texture {
     uint32_t width = 0;
     uint32_t height = 0;
@@ -368,6 +385,12 @@ struct Texture {
     // mips stay empty until EnsureRgba. Set by DecodeDeferred, so read only
     // after it, as rgba. Null otherwise; shared by capture files' copies.
     std::shared_ptr<BlockPixels> blocks;
+    // a loaded texture which may be the game's own art (sharp_textures.h)
+    std::shared_ptr<SharpMatch> sharp;
+    // which of the game's textures this is band3's own painting of
+    // (sharp_art.h), drawn with SampleSharp's sampler whatever the game's is;
+    // 0 for all others
+    SharpArt painted{};
 };
 
 // The float constants a ShadeState keeps, the same numbers from VS and PS:
@@ -589,7 +612,8 @@ class ShadeList {
     std::vector<uint64_t> hashes_;
 };
 
-// Which part of the highway a draw is, for native_animated_gems; gem.hlsli has
+// Which part of the highway a draw is, for native_animated_gems and
+// native_sharp_strikeline; gem.hlsli has
 // the same numbers
 enum class GemKind : uint8_t {
     kNone,
@@ -604,6 +628,7 @@ enum class GemKind : uint8_t {
     kHitLight,   // the light of a hit on the track, which band3 adds (HitLight)
     kTailDropped,  // a tail let go before its end
     kTailHeldInner,  // the second, mirrored draw of one being played
+    kButtonLight,  // the light in a strikeline button, which band3 adds (ButtonLight)
 };
 
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,
@@ -654,13 +679,20 @@ struct DrawItem {
     // a kHitLight's: where the button is (x, y in the world) and HitLightAt;
     // a kTailHeld's or kTailHeldInner's: how far down the track it ends (y in
     // the world), the whammy bar, 0 to 1, and the seconds that has put its
-    // motion ahead by
+    // motion ahead by;
+    // a kButtonLight's: ButtonLightAt, or below 0 ButtonMissAt; 1 while its note
+    // is held; its texture's rows of buttons, below 0 for overdrive's gold
     float light[3] = {};
 };
 
-// whether band3 adds this draw, for native_animated_gems
+// whether band3 adds this draw
 inline bool AddedLight(GemKind gem) {
-    return gem == GemKind::kGlow || gem == GemKind::kHitLight;
+    return gem == GemKind::kGlow || gem == GemKind::kHitLight || gem == GemKind::kButtonLight;
+}
+
+// whether gem.hlsli draws it, native_animated_gems being `animated`
+inline bool DrawnAsGem(GemKind gem, bool animated) {
+    return gem == GemKind::kButtonLight || (animated && gem != GemKind::kNone);
 }
 
 inline constexpr uint8_t kCullFront = 1, kCullBack = 2, kCullFrontIsCw = 4;

@@ -1,6 +1,7 @@
 // native_animated_gems: the glass of a note and its tail drawn as moving
 // plasma, reflections on its metal and the light of a hit, over what the game
-// draws. Included by mesh.hlsl.
+// draws; and native_sharp_strikeline's light in the buttons. Included by
+// mesh.hlsl.
 //
 // Every gem texture is an atlas of 2 x 4 cells, a colour each, with the glass,
 // the metal caps and the base at the same place in every cell. So the uv says
@@ -18,6 +19,7 @@ static const uint kGemTailHeld = 8;
 static const uint kGemHitLight = 9;
 static const uint kGemTailDropped = 10;
 static const uint kGemTailHeldInner = 11;
+static const uint kGemButtonLight = 12;
 
 // where a cell keeps things, in 0..1 of the cell
 static const float2 kGemGlassMin = float2(0.18, -0.02);
@@ -317,8 +319,55 @@ float3 GemHitLight(float3 colour, float2 at, float3 light) {
     return (palette.body * 0.15 + palette.hot * 0.07 * near * near * near) * near * light.z;
 }
 
+float ButtonBox(float2 p, float2 low, float2 high, float r) {
+    const float2 q = abs(p - (low + high) * 0.5) - (high - low) * 0.5 + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// native_sharp_strikeline: the light under a strikeline button's glass, or its
+// grey after a miss. `c`: the button as the game draws it; `light`: DrawItem's.
+// Places are sharp_art.cpp's, in the guitar sheet's pixels
+float4 GemButtonLight(float3 c, float3 colour, float2 uv, float2 pixel, float3 light, float t,
+                      bool light_only) {
+    const float rows = abs(light.z);
+    const float2 p = float2(uv.x * 256.0, frac(uv.y * rows) * 51.2);
+    const float aa = max(0.6 * length(pixel * float2(256.0, rows * 51.2)), 0.1);
+    const float frame =
+        saturate(0.5 - ButtonBox(p, float2(11.5, 1.8), float2(180.0, 47.4), 4.5) / aa);
+    if (light.x < 0.0) {
+        const float grey = dot(c, float3(0.3, 0.5, 0.2)) * 0.55;
+        return light_only ? 0.0 : float4(grey + c * 0.12, frame * -light.x);
+    }
+    GemPalette palette = GemPaletteOf(colour);
+    const float hit = light.x;
+    const float held = light.y;
+    const float lit = max(hit, held * 0.90);
+    if (light.z < 0.0) {
+        palette.body = lerp(palette.body, float3(1.00, 0.70, 0.05), 0.6 * lit);
+        palette.hot = lerp(palette.hot, float3(1.00, 0.88, 0.34), 0.6 * lit);
+    }
+    const float x = (p.x - 95.7) / 78.0;
+    const float y = (p.y - 29.0) / 14.0;
+    // a bar along each pane, in a flood of the lane's colour
+    const float2 pane = (p.y - float2(21.4, 36.7)) / 5.2;
+    const float bars = dot(exp(-pane * pane), 1.0) / (1.0 + pow(abs(x) / 0.84, 6.0));
+    const float flood = exp(-0.55 * x * x - 0.35 * y * y);
+    // it breaks up into plasma as it cools, and while a note is held
+    const float loose = max(held > 0.0 ? 0.0 : smoothstep(0.75, 0.15, hit), held * (1.0 - hit) * 0.75);
+    const float plasma = GemPlasma(float2(x * 2.4, y * 0.9 - t * 1.1) + floor(uv.y * rows) * 7.0,
+                                   t * 1.6, pixel.x * 256.0 * 0.03);
+    const float broken = lerp(1.0, 0.62 + 0.75 * plasma, loose);
+    float3 glow = (palette.body * flood * 0.72 + palette.hot * bars * 0.85) * lit;
+    // too bright in the middle of a bar to have a colour
+    glow += lerp(1.0, palette.hot, 0.12) * pow(bars, 1.3) * 1.05 * pow(lit, 1.4);
+    return float4(glow * broken * frame, 1.0);
+}
+
 // where a texture has the colour of the note, tail or button at uv
-float2 GemColourUv(uint kind, float2 uv) {
+float2 GemColourUv(uint kind, float2 uv, float3 light) {
+    // the button's frame, at its left
+    if (kind == kGemButtonLight)
+        return float2(0.055, (floor(uv.y * abs(light.z)) + 0.5) / abs(light.z));
     if (kind == kGemHitLight) return uv;
     if (kind >= kGemTail) return float2((floor(uv.x / kTailCell) + 0.15) * kTailCell, 0.42);
     return (floor(uv * float2(2.0, 4.0)) + kGemColourAt) / float2(2.0, 4.0);

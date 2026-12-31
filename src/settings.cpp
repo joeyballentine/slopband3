@@ -409,6 +409,28 @@ REXCVAR_DEFINE_BOOL(native_track_bloom, false, "Band3/Graphics/Native",
     "bloom only covers the venue. This isn't how the original game looks. Applies from the next "
     "frame");
 
+// read by src/Render/sharp_textures.cpp
+REXCVAR_DEFINE_BOOL(native_sharp_strikeline, false, "Band3/Graphics/Native",
+    "Redraw the strikeline in high resolution: the buttons, which light up from inside on a hit "
+    "and while a note is held, and the brackets around them. Custom strikelines stay as they are. "
+    "Applies within a few seconds");
+
+REXCVAR_DEFINE_BOOL(native_sharp_rails, false, "Band3/Graphics/Native",
+    "Redraw the rails beside the track and the beat lines across it in high resolution. Custom "
+    "ones stay as they are. Applies within a few seconds");
+
+REXCVAR_DEFINE_BOOL(native_sharp_hit_effects, false, "Band3/Graphics/Native",
+    "Redraw what a hit throws off in high resolution: broken glass, sparks, smoke, the ring and "
+    "the note's metal caps. Custom ones stay as they are. Applies within a few seconds");
+
+REXCVAR_DEFINE_BOOL(native_sharp_text, false, "Band3/Graphics/Native",
+    "Redraw the game's main font in high resolution, for lyrics, names, scores and the song list. "
+    "Custom fonts stay as they are. Applies within a few seconds");
+
+REXCVAR_DEFINE_BOOL(native_sharp_score, false, "Band3/Graphics/Native",
+    "Redraw the scoreboard, stars, multiplier and crowd meter in high resolution. Custom ones "
+    "stay as they are. Applies within a few seconds");
+
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
     "Reduce colour banding in smoke, haze, glows and dark fades: the venue is drawn at 16 bits a "
     "channel instead of 8 and the finished picture is dithered. Uses a little more graphics "

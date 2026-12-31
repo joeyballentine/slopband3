@@ -376,7 +376,7 @@ inline bool DrawnInPart(const RasterOptions& o, const FrameCapture& f, size_t d)
 }
 
 inline bool DrawnByOptions(const FrameCapture& f, const DrawItem& d, const RasterOptions& o) {
-    if (AddedLight(d.gem) && !o.animated_gems) return false;
+    if (AddedLight(d.gem) && !DrawnAsGem(d.gem, o.animated_gems)) return false;
     if (o.default_material) return true;
     const ShadeInputs* s =
         d.shade >= 0 && size_t(d.shade) < f.shades.size() ? &f.shades[d.shade] : nullptr;

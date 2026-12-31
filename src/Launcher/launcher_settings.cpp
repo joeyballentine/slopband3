@@ -588,6 +588,24 @@ constexpr Setting kSettings[] = {
     {.cvar = "native_track_bloom", .category = kGraphics, .section = "Effects",
      .label = "Highway bloom", .widget = kCheckbox, .renderers = kWithNative,
      .about = "Let the light of notes, tails and hits glow past their edges."},
+    {.cvar = "native_sharp_strikeline", .category = kGraphics, .section = "Effects",
+     .label = "Sharper strikeline", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Redraw the strikeline's buttons and brackets in high resolution."},
+    {.cvar = "native_sharp_rails", .category = kGraphics, .section = "Effects",
+     .label = "Sharper rails and beat lines", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Redraw the rails beside the track and the lines across it in high "
+              "resolution."},
+    {.cvar = "native_sharp_hit_effects", .category = kGraphics, .section = "Effects",
+     .label = "Sharper hit effects", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Redraw the broken glass, sparks, smoke, ring and caps of a hit in high "
+              "resolution."},
+    {.cvar = "native_sharp_text", .category = kGraphics, .section = "Effects",
+     .label = "Sharper text", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Redraw lyrics, names and the song list with sharp letters."},
+    {.cvar = "native_sharp_score", .category = kGraphics, .section = "Effects",
+     .label = "Sharper score displays", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Redraw the scoreboard, stars, multiplier and crowd meter in high "
+              "resolution."},
     {.cvar = "disable_approximate_lights", .category = kGraphics, .section = "Effects",
      .label = "Approximate lighting", .widget = kCombo, .choices = kOnWhenFalse,
      .about = "Use the game's approximate lighting on characters. Off by default, to work around "

@@ -1098,6 +1098,35 @@ TEST_CASE("a hit's light starts whole, only fades, and goes out") {
     CHECK(HitLightAt(60.0f) == 0.0f);
 }
 
+TEST_CASE("a button's light holds for the first frames of a hit, then only fades, and goes out") {
+    CHECK(ButtonLightAt(0.0f) == 1.0f);
+    CHECK(ButtonLightAt(0.03f) == 1.0f);
+    float before = 1.0f;
+    for (float t = 0.04f; t < 0.53f; t += 0.01f) {
+        const float now = ButtonLightAt(t);
+        CHECK(now < before);
+        before = now;
+    }
+    CHECK(ButtonLightAt(0.54f) == 0.0f);
+    CHECK(ButtonLightAt(60.0f) == 0.0f);
+}
+
+TEST_CASE("a missed button is grey at once and has its colour back in 0.35 s") {
+    CHECK(ButtonMissAt(0.0f) == 1.0f);
+    CHECK(ButtonMissAt(0.2f) < ButtonMissAt(0.1f));
+    CHECK(ButtonMissAt(0.36f) == 0.0f);
+}
+
+TEST_CASE("a button's light doesn't depend on Animated highway") {
+    CHECK(AddedLight(GemKind::kButtonLight));
+    CHECK(DrawnAsGem(GemKind::kButtonLight, false));
+    CHECK(DrawnAsGem(GemKind::kButtonLight, true));
+    CHECK_FALSE(DrawnAsGem(GemKind::kGem, false));
+    CHECK_FALSE(DrawnAsGem(GemKind::kHitLight, false));
+    CHECK(DrawnAsGem(GemKind::kGem, true));
+    CHECK_FALSE(DrawnAsGem(GemKind::kNone, true));
+}
+
 TEST_CASE("a gem's glow decodes the gem's mesh first") {
     auto gem = DeferredMesh(3, 5);
     Geometry glow;

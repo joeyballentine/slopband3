@@ -38,6 +38,8 @@
 #include "src/Render/present_model.h"
 #include "src/Render/renderer_mode.h"
 #include "src/Render/renderer_switch.h"
+#include "src/Render/sharp_art.h"
+#include "src/Render/sharp_textures.h"
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 #include "src/Render/target_premake.h"
@@ -144,6 +146,7 @@ constexpr uint32_t kMaxParticles = 16000;  // four verts each, u16 indices
 // Hmx::Object's name (obj/Object.h)
 constexpr uint32_t kObj_Name = 0x18;
 constexpr uint32_t kObj_Dir = 0x1c;
+constexpr uint32_t kMesh_Object = 0x178;  // RndMesh's Hmx::Object, a virtual base
 constexpr uint32_t kMaxName = 64;
 // RndTex and DxTex (rndobj/Tex.h, rnddx9/Tex.h; out/research/m3_render_targets.md)
 constexpr uint32_t kTex_Type = 0x48;
@@ -528,11 +531,16 @@ struct OpenPass {
 struct State {
     // each gem mesh's glow while a draw has it, which keeps the mesh too
     std::unordered_map<const Geometry*, std::weak_ptr<const Geometry>> glows;
-    // for PushHitLight: the last track drawn, each strikeline button's (its
-    // dir) last hit in fast_clock's time, and each track and button mesh's
+    // by a strikeline button's dir, what its lane is doing; times are fast_clock's
+    struct Lane {
+        std::optional<uint64_t> hit, missed;
+        bool overdrive = false;  // the last hit was in it
+        bool held = false;
+    };
+    std::unordered_map<uint32_t, Lane> lanes;
+    // for PushHitLight: the last track drawn, and each track and button mesh's
     // light, kept as glows are
     std::optional<DrawItem> track;
-    std::unordered_map<uint32_t, uint64_t> hits;
     std::map<std::pair<const Geometry*, const Geometry*>, std::weak_ptr<const Geometry>>
         hit_lights;
     // tails being played or let go early: the game frame each mesh was last one
@@ -938,8 +946,9 @@ std::shared_ptr<const Texture> DecodeCached(const Guest& g, const uint32_t f[6],
         return *cached;
     }
     Lap(s, CaptureProfile::kStepTexLookup);
-    std::shared_ptr<const Texture> tex = defer ? CopyForLater(g, src, f) : nullptr;
+    std::shared_ptr<Texture> tex = defer ? CopyForLater(g, src, f) : nullptr;
     if (tex) {
+        WatchForStockArt(*tex);
         s.profile.tex_copy_bytes += tex->deferred->bytes.size() + tex->deferred->mips.size();
     } else {
         tex = DecodeTexture(g, f);
@@ -979,7 +988,7 @@ std::shared_ptr<const Texture> GuestPixels(const Guest& g, uint32_t tex_obj, Fra
         fc.untextured_format++;
         return nullptr;
     }
-    return tex;
+    return SharpVersion(std::move(tex));
 }
 
 // A draw's diffuse texture: a loaded one decoded from guest memory; a runtime
@@ -1190,7 +1199,7 @@ std::shared_ptr<const Texture> CaptureMap(const Guest& g, const uint32_t f[6],
         return nullptr;
     }
     fc.maps_decoded++;
-    return tex;
+    return SharpVersion(std::move(tex));
 }
 
 // a map kept as a render target's identity (Texture::tex_obj), or null
@@ -1301,7 +1310,7 @@ int32_t InternShared(FrameCapture& fc, ShadeIndex& index, const ShadeList& from,
 // otherwise. `mat` 0 for a cone; `default_mat`: `mat` is TheRnd's default
 // (stored as kDefaultMaterial).
 int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool blur = false,
-                     bool default_mat = false) {
+                     bool default_mat = false, bool painted = false) {
     FrameCapture& fc = sink.fc;
     const uint32_t dev = g.U32(kD3DDeviceHolder);
     if (!dev) return -1;
@@ -1399,6 +1408,7 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
         [&](ShadeState& st) {
             const int32_t aniso = g_aniso_override.load(std::memory_order_relaxed);
             st.diffuse_sampler = guest_format::DecodeSampler(st.fetch_diffuse, aniso);
+            if (painted) SampleSharp(st.diffuse_sampler);
             for (int m = 0; m < kNumShadeMaps; m++)
                 st.samplers[m] = guest_format::DecodeSampler(st.fetch[m], aniso);
             Lap(s, CaptureProfile::kStepShadeFill);
@@ -1464,7 +1474,8 @@ DrawItem MakeItem(const Guest& g, State& s, Sink& sink, uint32_t mat, uint32_t o
     if (item.tex) item.gem = GemKindOf(g, tex, mat);
     // the tails' texture has another shape in it, which isn't drawn as light
     if (item.gem == GemKind::kTail && item.blend != 4) item.gem = GemKind::kNone;
-    item.shade = CaptureShade(g, s, sink, mat, blur, default_mat);
+    item.shade = CaptureShade(g, s, sink, mat, blur, default_mat,
+                              item.tex && item.tex->painted != SharpArt::kNone);
     return item;
 }
 
@@ -1798,17 +1809,18 @@ bool Glows(const DrawItem& item, uint32_t pass) {
            REXCVAR_GET(native_animated_gems);
 }
 
+float SecondsSince(uint64_t ns) {
+    return float(fast_clock::ElapsedNs(ns, fast_clock::NowNs())) * 1e-9f;
+}
+
 // Before the draw of a strikeline button whose note was just hit: the light
 // that throws on the track. `track` is the last drawn, which is the button's.
 void PushHitLight(const Guest& g, State& s, Sink& sink, uint32_t mesh, const DrawItem& button) {
-    const auto hit = s.hits.find(g.U32(mesh + kObj_Dir));
-    if (hit == s.hits.end() || !s.track || s.track->cam != button.cam) return;
-    const float at =
-        HitLightAt(float(fast_clock::ElapsedNs(hit->second, fast_clock::NowNs())) * 1e-9f);
-    if (at <= 0.0f) {
-        s.hits.erase(hit);
+    const auto lane = s.lanes.find(g.U32(mesh + kObj_Dir));
+    if (lane == s.lanes.end() || !lane->second.hit || !s.track || s.track->cam != button.cam)
         return;
-    }
+    const float at = HitLightAt(SecondsSince(*lane->second.hit));
+    if (at <= 0.0f) return;
     std::weak_ptr<const Geometry>& kept = s.hit_lights[{s.track->geom.get(), button.geom.get()}];
     std::shared_ptr<const Geometry> geometry = kept.lock();
     if (!geometry) {
@@ -1831,6 +1843,26 @@ void PushHitLight(const Guest& g, State& s, Sink& sink, uint32_t mesh, const Dra
     light.light[1] = button.world.m[3][1];
     light.light[2] = at;
     PushDraw(s, sink, std::move(light));
+}
+
+// After the draw of a strikeline button band3 painted: the light in it of a hit
+// or a held note, or its grey after a miss
+void PushButtonLight(const Guest& g, State& s, Sink& sink, uint32_t mesh, DrawItem button) {
+    const auto found = s.lanes.find(g.U32(mesh + kMesh_Object + kObj_Dir));
+    if (found == s.lanes.end()) return;
+    const State::Lane& lane = found->second;
+    const float hit = lane.hit ? ButtonLightAt(SecondsSince(*lane.hit)) : 0.0f;
+    const float missed = lane.missed ? ButtonMissAt(SecondsSince(*lane.missed)) : 0.0f;
+    const bool lit = hit > 0.0f || lane.held;
+    if (!lit && missed <= 0.0f) return;
+    const float rows = float(ButtonRows(*button.tex));
+    button.gem = GemKind::kButtonLight;
+    button.blend = lit ? 4 : 3;  // kBlendSrcAlphaAdd, kBlendSrcAlpha
+    button.z_mode = 2;           // kZModeTransparent
+    button.light[0] = lit ? hit : -missed;
+    button.light[1] = lane.held ? 1.0f : 0.0f;
+    button.light[2] = lane.overdrive ? -rows : rows;
+    PushDraw(s, sink, std::move(button));
 }
 
 // One material pass of DxMesh::DrawShowing (rb3-xenon rnddx9/Mesh.cpp):
@@ -1914,11 +1946,14 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
     if (!pass && REXCVAR_GET(native_animated_gems)) {
         if (NameIs(g, mat, "surface.mat")) s.track = item;
         // the button itself: its flames and glass are others
-        if (!s.hits.empty() && item.tex &&
+        if (!s.lanes.empty() && item.tex &&
             NameStarts(g, g.U32(mat + kMat_DiffuseTex), "gem_smasher"))
             PushHitLight(g, s, *sink, mesh, item);
     }
+    std::optional<DrawItem> button;
+    if (!pass && item.tex && ButtonRows(*item.tex)) button = item;
     PushDraw(s, *sink, std::move(item));
+    if (button) PushButtonLight(g, s, *sink, mesh, std::move(*button));
 }
 
 // DxMultiMesh draws its mesh instanced, bypassing DrawShowing; one draw per
@@ -3384,28 +3419,51 @@ extern "C" REX_FUNC(Tail__UpdateVerts) {
     __imp__Tail__UpdateVerts(ctx, base);
 }
 
-// GemSmasher's hits: when each strikeline button (its dir) was last hit
-#define BAND3_SMASHER_HIT(name)                                        \
+// GemSmasher's effects, for each strikeline button's Lane (by its dir)
+#define BAND3_SMASHER(name, change)                                    \
     extern "C" void __imp__GemSmasher__##name(PPCContext&, uint8_t*);  \
     extern "C" REX_FUNC(GemSmasher__##name) {                          \
         const uint32_t dir = REX_LOAD_U32(ctx.r3.u32 + 4);             \
         __imp__GemSmasher__##name(ctx, base);                          \
         if (!dir || !Recording()) return;                              \
         std::lock_guard lock(g_state_mutex);                           \
-        S().hits[dir] = band3::fast_clock::NowNs();                    \
+        change(S().lanes[dir]);                                        \
     }
-BAND3_SMASHER_HIT(Hit)
-BAND3_SMASHER_HIT(HitBonus)
-BAND3_SMASHER_HIT(HitChord)
-BAND3_SMASHER_HIT(HitChordBonus)
-BAND3_SMASHER_HIT(HitDrum)
-BAND3_SMASHER_HIT(HitDrumBonus)
-BAND3_SMASHER_HIT(HitCymbal)
-BAND3_SMASHER_HIT(HitCymbalBonus)
-BAND3_SMASHER_HIT(CodaHit)
-BAND3_SMASHER_HIT(CodaHitChord)
-BAND3_SMASHER_HIT(FillHit)
-#undef BAND3_SMASHER_HIT
+namespace {
+
+void LaneHit(State::Lane& lane) { lane = {.hit = band3::fast_clock::NowNs(), .held = lane.held}; }
+void LaneHitOverdrive(State::Lane& lane) {
+    LaneHit(lane);
+    lane.overdrive = true;
+}
+void LaneMissed(State::Lane& lane) { lane = {.missed = band3::fast_clock::NowNs()}; }
+void LaneHeld(State::Lane& lane) { lane.held = true; }
+void LaneHeldOverdrive(State::Lane& lane) { lane.held = lane.overdrive = true; }
+void LaneReleased(State::Lane& lane) { lane.held = false; }
+void LaneReset(State::Lane& lane) { lane = {}; }
+
+}  // namespace
+
+BAND3_SMASHER(Hit, LaneHit)
+BAND3_SMASHER(HitBonus, LaneHitOverdrive)
+BAND3_SMASHER(HitChord, LaneHit)
+BAND3_SMASHER(HitChordBonus, LaneHitOverdrive)
+BAND3_SMASHER(HitDrum, LaneHit)
+BAND3_SMASHER(HitDrumBonus, LaneHitOverdrive)
+BAND3_SMASHER(HitCymbal, LaneHit)
+BAND3_SMASHER(HitCymbalBonus, LaneHitOverdrive)
+BAND3_SMASHER(CodaHit, LaneHit)
+BAND3_SMASHER(CodaHitChord, LaneHit)
+BAND3_SMASHER(FillHit, LaneHit)
+BAND3_SMASHER(Miss, LaneMissed)
+BAND3_SMASHER(Burn, LaneHeld)
+BAND3_SMASHER(BurnBonus, LaneHeldOverdrive)
+BAND3_SMASHER(BurnChord, LaneHeld)
+BAND3_SMASHER(CodaBurn, LaneHeld)
+BAND3_SMASHER(CodaBurnChord, LaneHeld)
+BAND3_SMASHER(StopBurn, LaneReleased)
+BAND3_SMASHER(Reset, LaneReset)
+#undef BAND3_SMASHER
 
 // DxMesh::DrawFaces (r3 the geometry owner): one pass of the running
 // DrawShowing, material g_selected_mat. Outside one, RndTexBlender's are

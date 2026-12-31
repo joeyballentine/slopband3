@@ -916,6 +916,8 @@ const std::set<std::string> kNativeRows = {
     "native_supersampling",     "native_fxaa",             "native_flare_occlusion",
     "native_less_banding",      "native_soft_shadows",     "native_per_pixel_lighting",
     "native_fsr",               "native_animated_gems",    "native_track_bloom",
+    "native_sharp_strikeline",  "native_sharp_rails",      "native_sharp_hit_effects",
+    "native_sharp_text",        "native_sharp_score",
     "vr"};
 // with the emulated GPU running too, the window is its presenter's
 const std::set<std::string> kNativeAloneRows = {"native_hdr"};

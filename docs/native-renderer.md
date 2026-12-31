@@ -73,6 +73,13 @@ In Settings > Display and Settings > Graphics:
   lights pass over the notes' metal.
 - **Highway bloom** (`native_track_bloom`, off): the light of notes, tails and hits
   glows past their edges. The game's own bloom covers only the venue.
+- **Sharper strikeline** (`native_sharp_strikeline`), **Sharper rails and beat lines**
+  (`native_sharp_rails`), **Sharper hit effects** (`native_sharp_hit_effects`), **Sharper text**
+  (`native_sharp_text`) and **Sharper score displays** (`native_sharp_score`), all off: draw those
+  parts from textures four times the game's size. Rock Band 3 paints them from your own game files
+  the first time a song or menu needs them, in the background, and the game's own show until then.
+  Custom textures and fonts stay as they are. **Sharper strikeline** also lights the buttons from
+  inside on a hit and while a note is held, and turns one grey for a moment on a miss.
 - **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
   and the picture dithered, for smoother smoke, haze, glows and dark fades.
 - **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
