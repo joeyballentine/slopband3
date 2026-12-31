@@ -82,3 +82,12 @@ TEST_CASE("the stand-in for a hidden character holds still and spreads out") {
     }
     CHECK(picked.size() > 5);
 }
+
+TEST_CASE("Regular characters are the game's own and standard Deluxe's") {
+    CHECK(IsRegularCharacter("prefab_dora"));
+    CHECK(IsRegularCharacter("prefab_electrobass"));
+    CHECK(IsRegularCharacter("prefab_vignette_breaker_male02"));
+    CHECK_FALSE(IsRegularCharacter("prefab_fn_batman"));
+    CHECK_FALSE(IsRegularCharacter("prefab_link"));
+    CHECK_FALSE(IsRegularCharacter(""));
+}

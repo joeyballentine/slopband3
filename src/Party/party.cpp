@@ -23,6 +23,7 @@
 #include "src/Audio/master_volume.h"
 #include "src/Game/Script.h"
 #include "src/Hooks/auto_singer.h"
+#include "src/Hooks/hidden_characters.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
 #include "src/Lights/hotspot.h"
@@ -438,6 +439,7 @@ void Run(Runtime& rt) {
             SetBandRules({});
             SetBandNames({});
             SetBandCharacters({});
+            PickRegularCharacters(false);
             SetBandPicks({}, 0);
             auto_singer::SetSignUp({});
             SetPreviewSong({});
@@ -485,6 +487,7 @@ void Run(Runtime& rt) {
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());
             SetBandCharacters(rt.party.Characters());
+            PickRegularCharacters(rt.party.Settings().regular_random);
             SetBandPicks(rt.party.Picks(), rt.party.Starts());
             auto_singer::SetSignUp(rt.party.Singer());
             // the song list plays it, so only over that

@@ -22,6 +22,24 @@ constexpr std::array<std::string_view, 19> kStock = {
     "prefab_motherq",   "prefab_reggae_female01", "prefab_reggae_female02",
 };
 
+// Deluxe's char/main/shared/gen/prefabs.milo_xbox, beside those
+constexpr std::array<std::string_view, 62> kDeluxeRegular = {
+    "prefab_altbass", "prefab_altdrums", "prefab_altguitar", "prefab_altvox", "prefab_crockbass",
+    "prefab_crockdrums", "prefab_crockguitar", "prefab_crockvox", "prefab_electrobass", "prefab_electrodrums",
+    "prefab_electroguitar", "prefab_electrovox", "prefab_electrovoxfemale", "prefab_extremebass",
+    "prefab_extremedrums", "prefab_extremeguitar", "prefab_extremevox", "prefab_female_boss",
+    "prefab_female_romantic", "prefab_female_scrapper", "prefab_female_sheathed", "prefab_female_showman",
+    "prefab_female_warrior", "prefab_fembass", "prefab_femdrums", "prefab_femguitar", "prefab_femvox",
+    "prefab_forbbass", "prefab_indiebass", "prefab_indiedrums", "prefab_indieguitar", "prefab_indievox",
+    "prefab_male_boss", "prefab_male_romantic", "prefab_male_scrapper", "prefab_male_sheathed",
+    "prefab_male_showman", "prefab_male_warrior", "prefab_metalbass", "prefab_metaldrums",
+    "prefab_metalguitar", "prefab_metalvox", "prefab_miss_recipes", "prefab_nice_female", "prefab_progbass",
+    "prefab_progdrums", "prefab_progguitar", "prefab_punkbass", "prefab_punkdrums", "prefab_punkguitar",
+    "prefab_punkvox", "prefab_rb2sir_thomas", "prefab_southbass", "prefab_southdrums", "prefab_southguitar",
+    "prefab_suitsbass", "prefab_suitsdrums", "prefab_suitsguitar", "prefab_suitsvox",
+    "prefab_vignette_breaker_female02", "prefab_vignette_breaker_male01", "prefab_vignette_breaker_male02",
+};
+
 // the zero width joiner, UTF-8
 constexpr std::string_view kJoiner = "\xE2\x80\x8D";
 
@@ -91,6 +109,10 @@ std::vector<ListedCharacter> ParseCharacterList(std::string_view text) {
 
 bool IsStockCharacter(std::string_view name) {
     return std::ranges::find(kStock, name) != kStock.end();
+}
+
+bool IsRegularCharacter(std::string_view name) {
+    return IsStockCharacter(name) || std::ranges::find(kDeluxeRegular, name) != kDeluxeRegular.end();
 }
 
 std::string TidyCharacterName(std::string_view name) {

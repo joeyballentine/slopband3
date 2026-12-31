@@ -54,6 +54,7 @@ struct HostSettings {
     ScreenRules screen;
     bool no_fail = true;
     bool keep_playing = true;  // the song goes on while someone joining it chooses
+    bool regular_random = true;  // characters nobody chose are regular ones
 };
 
 // the game as the pages show it

@@ -332,7 +332,7 @@ TEST_CASE("Kept over a restart") {
     r.Login();
     const std::string ann = r.Join("Ann");
     CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]")["ok"].Bool());
-    CHECK(r.Host("set", ",\"auto_next\":false,\"menu_player\":2,\"max_requests\":5")["ok"].Bool());
+    CHECK(r.Host("set", ",\"auto_next\":false,\"regular_random\":false,\"menu_player\":2,\"max_requests\":5")["ok"].Bool());
     const std::string saved = r.party.Save();
 
     Rig back;
@@ -349,6 +349,8 @@ TEST_CASE("Kept over a restart") {
     CHECK(later.party.TheQueue().Size() == 0);
     CHECK(later.party.TheQueue().rules.max_requests == 5);
     CHECK_FALSE(later.party.Settings().auto_next);
+    CHECK_FALSE(later.party.Settings().regular_random);
+    CHECK(Rig().party.Settings().regular_random);  // on until it's turned off
     CHECK_FALSE(later.party.Settings().lock.lock);
     CHECK_FALSE(later.party.Load("{}", true));
     CHECK_FALSE(later.party.Load("", true));

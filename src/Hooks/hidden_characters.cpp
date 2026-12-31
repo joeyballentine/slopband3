@@ -14,6 +14,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "hidden_characters.h"
 #include "src/Content/character_list.h"
 #include "src/Game/Symbol.h"
 #include "src/Hooks/custom_characters.h"
@@ -58,7 +59,8 @@ using Names = std::unordered_set<std::string>;
 
 std::mutex g_mutex;
 std::shared_ptr<const Names> g_hidden = std::make_shared<Names>();
-std::atomic<uint32_t> g_version{0};
+std::atomic<uint32_t> g_version{0};  // of g_hidden and g_only_regular
+std::atomic<bool> g_only_regular{false};
 
 void Follow(std::string_view list) {
     const std::vector<std::string> names = band3::content::SplitHiddenCharacters(list);
@@ -145,6 +147,15 @@ std::vector<uint32_t> Without(uint8_t* base, const std::vector<uint32_t>& prefab
     return out;
 }
 
+// those AssignPrefabsToSlots may pick
+std::vector<uint32_t> Pickable(uint8_t* base, const std::vector<uint32_t>& prefabs) {
+    std::vector<uint32_t> out = Without(base, prefabs, *Hidden());
+    if (g_only_regular) {
+        std::erase_if(out, [&](uint32_t prefab) { return !band3::content::IsRegularCharacter(NameOf(base, prefab)); });
+    }
+    return out;
+}
+
 // what the original just added to `vector`, past the `had` it held, without
 // the hidden ones
 void DropHidden(uint8_t* base, uint32_t vector, size_t had) {
@@ -196,6 +207,10 @@ void ListCharacters(PPCContext& ctx, uint8_t* base, const std::vector<uint32_t>&
 
 }  // namespace
 
+void band3::PickRegularCharacters(bool only) {
+    if (g_only_regular.exchange(only) != only) g_version++;
+}
+
 // PrefabMgr::GetPrefabs(PrefabMgr*, vector<PrefabChar*>* out): every prefab,
 // for the character lists
 extern "C" REX_FUNC(PrefabMgr__GetPrefabs) {
@@ -243,12 +258,11 @@ extern "C" REX_FUNC(PrefabMgr__AssignPrefabsToSlots) {
     const uint32_t mgr = ctx.r3.u32;
     const uint32_t list = mgr + kPrefabMgr_Prefabs;
     const std::vector<uint32_t> all = ReadVector(base, list);
-    const std::shared_ptr<const Names> hidden = Hidden();
-    if (hidden->empty() && all.size() <= kMostToAssign) {
+    std::vector<uint32_t> shown = Pickable(base, all);
+    if (shown.size() == all.size() && all.size() <= kMostToAssign) {
         __imp__PrefabMgr__AssignPrefabsToSlots(ctx, base);
         return;
     }
-    std::vector<uint32_t> shown = Without(base, all, *hidden);
     if (shown.size() > kMostToAssign) {
         static std::mt19937 random(0x62336368);
         std::ranges::shuffle(shown, random);
@@ -263,11 +277,11 @@ extern "C" REX_FUNC(PrefabMgr__AssignPrefabsToSlots) {
         slots += slots.empty() ? "" : ", ";
         slots += NameOf(base, prefab);
     }
-    REXLOG_INFO("Hidden characters: {} of {} can be picked, the slots are {}", shown.size(), all.size(), slots);
+    REXLOG_INFO("Session musicians: {} of {} can be picked, the slots are {}", shown.size(), all.size(), slots);
 }
 
 // PrefabMgr::Poll(PrefabMgr*), each frame: lists the characters once there are
-// some, and picks again when a character the slots hold has just been hidden.
+// some, and picks again when one the slots hold no longer can be.
 // Those on stage change at the game's next character update.
 extern "C" REX_FUNC(PrefabMgr__Poll) {
     const uint32_t mgr = ctx.r3.u32;
@@ -282,15 +296,13 @@ extern "C" REX_FUNC(PrefabMgr__Poll) {
         }
     }
 
-    const std::shared_ptr<const Names> hidden = Hidden();
+    Hidden();  // the first time, reads the setting
     static uint32_t seen = 0;
     const uint32_t version = g_version;
     if (version == seen) return;
     seen = version;
-    if (Without(base, ReadVector(base, mgr + kPrefabMgr_Slots), *hidden).size() ==
-        VectorSize(base, mgr + kPrefabMgr_Slots)) {
-        return;
-    }
+    const std::vector<uint32_t> slots = ReadVector(base, mgr + kPrefabMgr_Slots);
+    if (Pickable(base, slots).size() == slots.size()) return;
     PPCContext call = CallContext(ctx, 0x100);
     call.r3.u64 = mgr;
     PrefabMgr__AssignPrefabsToSlots(call, base);

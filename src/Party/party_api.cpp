@@ -351,6 +351,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("no_fail", settings_.no_fail);
         flag("keep_playing", settings_.keep_playing);
         flag("auto_next", settings_.auto_next);
+        flag("regular_random", settings_.regular_random);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
         flag("board", settings_.screen.board);
@@ -845,7 +846,7 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
                ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                ",\"players_pause\":" + Bool(settings_.lock.players_pause) +
                ",\"players_join\":" + Bool(settings_.lock.players_join) + ",\"no_fail\":" + Bool(settings_.no_fail) +
-               ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"auto_next\":" + Bool(settings_.auto_next) +
+               ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"regular_random\":" + Bool(settings_.regular_random) + ",\"auto_next\":" + Bool(settings_.auto_next) +
                ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) +
                ",\"volume\":" + std::to_string(game_.volume) + ",\"muted\":" + Bool(game_.muted) +
@@ -897,7 +898,7 @@ std::string Party::Save() const {
                       ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                       ",\"players_pause\":" + Bool(settings_.lock.players_pause) +
                ",\"players_join\":" + Bool(settings_.lock.players_join) + ",\"no_fail\":" + Bool(settings_.no_fail) +
-               ",\"keep_playing\":" + Bool(settings_.keep_playing) +
+               ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"regular_random\":" + Bool(settings_.regular_random) +
                       ",\"auto_next\":" + Bool(settings_.auto_next) +
                       ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                       ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "},\"pin\":" + JsonString(pin_) +
@@ -923,6 +924,7 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.no_fail = s["no_fail"].Bool(true);
     settings_.keep_playing = s["keep_playing"].Bool(true);
     settings_.auto_next = s["auto_next"].Bool(true);
+    settings_.regular_random = s["regular_random"].Bool(true);
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
     settings_.screen.board = s["board"].Bool(true);

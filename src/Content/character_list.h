@@ -32,6 +32,10 @@ std::vector<ListedCharacter> ParseCharacterList(std::string_view json);
 // the game can always fill its slots
 bool IsStockCharacter(std::string_view name);
 
+// one of those, or of the 62 rockers standard Rock Band 3 Deluxe adds: the ones
+// that look like session musicians, not guests from other games and films
+bool IsRegularCharacter(std::string_view name);
+
 // a prefab with no name of its own in the game's text: "prefab_gtasa_bigsmoke"
 // as "Gtasa Bigsmoke"
 std::string TidyCharacterName(std::string_view name);

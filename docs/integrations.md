@@ -349,6 +349,9 @@ guest signed up for that instrument in place of the player's own.
 page. The list has the game's ready-made characters, custom ones included, apart from those hidden
 in the settings. **Random** gives them a different one each song. If two guests on a song chose the
 same character, the second gets a random one. Players' own characters and profiles don't change.
+Random picks, and the musicians of parts nobody plays, are the game's own 19 characters and the 62
+rockers of standard Rock Band 3 Deluxe. To have them include Deluxe's custom characters and your own,
+turn off **Leave special characters out of random picks** in the host page's settings.
 
 **You're up.** When someone's song is next and the last one is ending, or the host starts it, the
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
