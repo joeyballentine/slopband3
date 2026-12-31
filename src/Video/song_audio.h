@@ -29,6 +29,15 @@ struct SongMogg {
 std::optional<SongMogg> FindSongMogg(const std::vector<content::PackageSongs>& packages,
                                      std::string_view shortname);
 
+// where its package has its album art: songs/x/x.mogg's is
+// songs/x/gen/x_keep.png_xbox
+std::string AlbumArtBeside(const SongMogg& where);
+
+// The song's album art (album_art.h decodes it) read from its package, which
+// the game only has open while it uses the song. nullopt for a song in no
+// package, or without art. Not on a thread that mustn't wait.
+std::optional<std::string> PackageAlbumArt(std::string_view shortname);
+
 // What came of looking for a song's audio
 enum class SongAudioResult {
     kOk,

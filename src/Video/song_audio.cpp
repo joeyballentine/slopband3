@@ -6,6 +6,8 @@ namespace band3::video {
 
 namespace {
 
+constexpr char kSeparator = '\\';  // in a package's paths
+
 bool SameName(std::string_view a, std::string_view b) {
     const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
     return a.size() == b.size() &&
@@ -24,11 +26,18 @@ std::optional<SongMogg> FindSongMogg(const std::vector<content::PackageSongs>& p
                                    ? "songs/" + song.shortname + "/" + song.shortname
                                    : song.song_path;
             mogg += ".mogg";
-            std::replace(mogg.begin(), mogg.end(), '/', '\\');
+            std::replace(mogg.begin(), mogg.end(), '/', kSeparator);
             return SongMogg{package.path, std::move(mogg)};
         }
     }
     return std::nullopt;
+}
+
+std::string AlbumArtBeside(const SongMogg& where) {
+    const size_t name = where.mogg.rfind(kSeparator) + 1;  // 0 without a folder
+    const size_t extension = where.mogg.rfind('.');
+    return where.mogg.substr(0, name) + "gen" + kSeparator + where.mogg.substr(name, extension - name) +
+           "_keep.png_xbox";
 }
 
 }

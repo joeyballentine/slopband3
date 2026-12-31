@@ -157,8 +157,13 @@ function art(shortname) {
   const img = el("img");
   img.alt = "";
   img.loading = "lazy";
-  img.onerror = () => img.remove();
-  img.src = "/album_art?shortname=" + encodeURIComponent(shortname);
+  const url = "/album_art?shortname=" + encodeURIComponent(shortname);
+  // once more a little later: the game may only have been busy
+  img.onerror = () => {
+    img.onerror = () => img.remove();
+    setTimeout(() => { img.src = url; }, 5000);
+  };
+  img.src = url;
   box.append(img);
   return box;
 }

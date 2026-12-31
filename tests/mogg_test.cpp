@@ -139,5 +139,7 @@ TEST_CASE("a song's audio is found in the first package with its shortname") {
     REQUIRE(usual);
     CHECK(usual->mogg == "songs\\other\\other.mogg");
     CHECK_FALSE(FindSongMogg(packages, "nooneknows"));
+    CHECK(AlbumArtBeside(*usual) == "songs\\other\\gen\\other_keep.png_xbox");
+    CHECK(AlbumArtBeside({"pack", "songs\\v1.5\\my.song.mogg"}) == "songs\\v1.5\\gen\\my.song_keep.png_xbox");
     CHECK_FALSE(FindSongMogg(packages, ""));
 }

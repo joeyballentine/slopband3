@@ -34,6 +34,7 @@ namespace {
 
 // bigger than any song's audio
 constexpr size_t kMaxMogg = size_t{1} << 30;
+constexpr size_t kMaxAlbumArt = size_t{2} << 20;
 
 bool ReadAll(rex::filesystem::Entry* entry, size_t offset, std::span<uint8_t> out) {
     rex::filesystem::File* file = nullptr;
@@ -203,6 +204,17 @@ std::optional<std::string> MissingSongDrive(std::string_view shortname) {
     for (const fs::path& folder : content::ContentFolders(REXCVAR_GET(content_folders)))
         if (!fs::exists(folder, ec)) return "the folder " + rex::path_to_utf8(folder) + " isn't there";
     return std::nullopt;
+}
+
+std::optional<std::string> PackageAlbumArt(std::string_view shortname) {
+    const std::optional<SongMogg> where =
+        FindSongMogg(content::PackageSongsNow(std::chrono::seconds(2)), shortname);
+    if (!where) return std::nullopt;
+    const auto device = content::OpenPackageDevice("\\Device\\Band3AlbumArt\\", rex::to_path(where->package));
+    if (!device) return std::nullopt;
+    std::vector<uint8_t> art;
+    if (!ReadEntry(device->ResolvePath(AlbumArtBeside(*where)), kMaxAlbumArt, art)) return std::nullopt;
+    return std::string(art.begin(), art.end());
 }
 
 SongAudioResult PackageSongAudio(std::string_view shortname, SongAudioFile& audio, std::string& error) {

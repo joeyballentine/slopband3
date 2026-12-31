@@ -24,6 +24,7 @@
 #include "web_client.h"
 #include "src/Launcher/config_file.h"
 #include "src/Test/game_state.h"
+#include "src/Video/song_audio.h"
 #include "src/config.h"
 #include "src/settings.h"
 
@@ -606,8 +607,8 @@ void SendArt(const std::string& server, const std::vector<std::string>& wanted) 
             // once a session each: a song without art would be asked for every time
             if (!ours || !state.art_tried.insert(shortname).second) continue;
         }
-        std::optional<std::string> file;
-        if (!http::RunOnGameThreadAndWait([&file, &shortname](PPCContext& ctx, uint8_t* base) {
+        std::optional<std::string> file = video::PackageAlbumArt(shortname);
+        if (!file && !http::RunOnGameThreadAndWait([&file, &shortname](PPCContext& ctx, uint8_t* base) {
                 file = http::game::AlbumArtFile(ctx, base, shortname);
             })) {
             std::lock_guard lock(state.mutex);

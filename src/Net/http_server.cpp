@@ -49,6 +49,7 @@
 #include "src/Party/party.h"
 #include "src/settings.h"
 #include "src/Test/game_state.h"
+#include "src/Video/song_audio.h"
 #include "home_assistant.h"
 #include "album_art.h"
 #include "game_assets.h"
@@ -379,15 +380,17 @@ void CacheArt(const std::string& shortname, const std::string& jpeg) {
 std::optional<std::string> AlbumArt(const std::string& shortname, bool& busy) {
     busy = false;
     if (auto jpeg = CachedArt(shortname)) return jpeg;
-    std::lock_guard lock(g_art_read_mutex);
-    // another request may have read it while this one waited
-    if (auto jpeg = CachedArt(shortname)) return jpeg;
-    std::optional<std::string> file;
-    if (!RunOnGameThread([&file, &shortname](PPCContext& ctx, uint8_t* base) {
-            file = game::AlbumArtFile(ctx, base, shortname);
-        })) {
-        busy = true;
-        return std::nullopt;
+    std::optional<std::string> file = video::PackageAlbumArt(shortname);
+    if (!file) {
+        std::lock_guard lock(g_art_read_mutex);
+        // another request may have read it while this one waited
+        if (auto jpeg = CachedArt(shortname)) return jpeg;
+        if (!RunOnGameThread([&file, &shortname](PPCContext& ctx, uint8_t* base) {
+                file = game::AlbumArtFile(ctx, base, shortname);
+            })) {
+            busy = true;
+            return std::nullopt;
+        }
     }
     // decoded here, so the game thread only reads the file
     std::optional<Image> image = file ? DecodeXboxBitmap(*file) : std::nullopt;
