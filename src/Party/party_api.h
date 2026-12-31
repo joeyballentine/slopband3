@@ -95,6 +95,8 @@ public:
         // 128 random bits as hex
         virtual std::string NewToken() = 0;
         // a banner on the game's screen
+        // a notification on a guest's phone, sent while the queue goes on
+        virtual void Alert(const net::web_push::Subscription& to, const std::string& title, const std::string& body) = 0;
         virtual void Announce(const std::string& title, const std::string& line, const std::string& detail) = 0;
     };
 
@@ -107,6 +109,10 @@ public:
     bool HasCatalog() const { return !catalog_.empty(); }
     // GET /party/songs, made once for each catalog
     std::shared_ptr<const std::string> CatalogJson() const { return catalog_json_; }
+    // The public key phones' browsers are given to take notifications from
+    // (web_push.h), base64url; empty, none can be sent.
+    void SetAlertKey(std::string key) { alert_key_ = std::move(key); }
+    void ForgetAlerts(std::string_view endpoint) { queue_.ForgetAlerts(endpoint); }
     // the characters guests can be
     void SetCharacters(std::vector<content::ListedCharacter> characters);
     // GET /party/characters, made once for each list
@@ -162,6 +168,8 @@ private:
     std::string StartEntry(int entry, Clock::time_point now);
     // the song playing or being started; null for none
     const Entry* OnStage() const;
+    // tells the phones of those on it that their song is up, once
+    void AlertUp();
     bool HasCharacter(std::string_view name) const;
     void SetDifficulties(const CallArgs& args, int guest);
     // `aside` false: as if the host weren't using the remote
@@ -191,6 +199,8 @@ private:
     std::unordered_map<std::string, size_t> by_shortname_;
     std::shared_ptr<const std::string> catalog_json_ = std::make_shared<const std::string>("{\"version\":0,\"songs\":[]}");
     int catalog_version_ = 0;
+    std::string alert_key_;
+    int alerted_ = 0;  // the entry whose guests have been told it's up
     std::vector<content::ListedCharacter> characters_;
     std::shared_ptr<const std::string> characters_json_ = std::make_shared<const std::string>("[]");
     uint64_t revision_ = 1;

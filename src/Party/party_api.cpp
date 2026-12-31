@@ -71,6 +71,11 @@ std::string Capitalized(std::string_view text) {
     return out;
 }
 
+// as the game's screen and notifications have it
+std::string PartTitle(Part part) {
+    return IsVocals(part) && part != Part::kVocals ? "Harmony" : Capitalized(PartName(part));
+}
+
 }  // namespace
 
 void SetParts(CatalogSong& song, const std::vector<std::pair<std::string, int32_t>>& tiers, int32_t vocal_parts) {
@@ -264,6 +269,15 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         queue_.SetCharacter(guest, name);
         return {};
     }
+    if (what == "alerts") {
+        // empty to turn them off
+        net::web_push::Subscription alerts{args.Text("endpoint"), args.Text("p256dh"), args.Text("auth")};
+        if (alerts.endpoint.empty()) return queue_.SetAlerts(guest, {}), std::string();
+        if (!net::web_push::Valid(alerts)) return "This browser's notifications aren't supported";
+        queue_.SetAlerts(guest, alerts);
+        control_.Alert(alerts, "Notifications are on", "You'll get one like this when your song is up.");
+        return {};
+    }
     if (what == "seen_notes") {
         queue_.ClearNotes(guest);
         return {};
@@ -452,7 +466,7 @@ std::string Party::Lineup(const Entry& entry) const {
         if (!g) continue;
         if (!out.empty()) out += "   ";
         const Part p = static_cast<Part>(i);
-        out += (p == Part::kHarm2 || p == Part::kHarm3 ? std::string("Harmony") : Capitalized(PartName(p))) + ": " + g->name;
+        out += PartTitle(p) + ": " + g->name;
         if (const auto d = DifficultyName(entry.slots[i].difficulty); !d.empty()) out += " (" + Capitalized(d) + ")";
     }
     return out;
@@ -632,6 +646,25 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
         pilot_.Cancel("The song was removed from the queue");
     }
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
+    AlertUp();
+}
+
+void Party::AlertUp() {
+    const Entry* entry = queue_.Get(Up());
+    if (!entry || entry->id == alerted_) return;
+    alerted_ = entry->id;
+    std::vector<int> told;  // someone may be on two parts
+    for (const Slot& slot : entry->slots) {
+        const Guest* guest = queue_.Find(slot.guest);
+        if (!guest || guest->alerts.endpoint.empty() || std::ranges::find(told, guest->id) != told.end()) continue;
+        told.push_back(guest->id);
+        std::string parts;
+        for (size_t i = 0; i < kParts; i++) {
+            if (entry->slots[i].guest != guest->id) continue;
+            parts += (parts.empty() ? "" : " and ") + PartTitle(static_cast<Part>(i));
+        }
+        control_.Alert(guest->alerts, "You're up!", parts + " on " + entry->song.title);
+    }
 }
 
 bool Party::BetweenSongs() const {
@@ -708,7 +741,7 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
         for (size_t i = 0; i < kParts; i++) {
             const Part p = static_cast<Part>(i);
             if (const Guest* g = queue_.Find(e.slots[i].guest)) {
-                song.players.push_back({IsVocals(p) && p != Part::kVocals ? "Harmony" : Capitalized(PartName(p)), g->name,
+                song.players.push_back({PartTitle(p), g->name,
                                         Capitalized(DifficultyName(e.slots[i].difficulty))});
             } else if (p <= Part::kVocals && (e.song.parts & queue_.rules.parts & Bit(p))) {
                 song.free += (song.free.empty() ? "" : ", ") + std::string(PartName(p));
@@ -763,7 +796,7 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
     std::string out = std::string("{\"host\":") + Bool(caller.host) + ",\"catalog\":" + std::to_string(catalog_version_);
     if (const Guest* me = queue_.Find(caller.guest)) {
         out += ",\"me\":{\"id\":" + std::to_string(me->id) + ",\"name\":" + JsonString(me->name) +
-               ",\"character\":" + JsonString(me->character) + ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
+               ",\"character\":" + JsonString(me->character) + ",\"alerts\":" + Bool(!me->alerts.endpoint.empty()) + ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
         for (size_t i = 0; i < me->notes.size(); i++) out += (i ? "," : "") + JsonString(me->notes[i]);
         out += "],\"difficulty\":{";
         bool first = true;
@@ -790,7 +823,7 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
            ",\"length_ms\":" + std::to_string(was_in_song_ ? game_.length_ms : 0) +
            ",\"score\":" + std::to_string(game_.score) + ",\"url\":" + JsonString(game_.url) + "}";
 
-    out += ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
+    out += ",\"alert_key\":" + JsonString(alert_key_) + ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
     out += ",\"current\":" + (queue_.Current() ? EntryState(*queue_.Current(), caller, true) : std::string("null"));
     out += ",\"queue\":[";
     bool first = true;

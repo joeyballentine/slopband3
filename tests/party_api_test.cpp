@@ -25,6 +25,10 @@ struct Pretend : Party::Control, Autopilot::Game {
     void SetMuted(bool) override {}
     bool SetVenue(const std::string& v) override { return v == "Arena"; }
     std::string NewToken() override { return "token" + std::to_string(++tokens); }
+    std::vector<std::string> alerts;
+    void Alert(const net::web_push::Subscription& to, const std::string& a, const std::string& b) override {
+        alerts.push_back(to.endpoint + "|" + a + "|" + b);
+    }
     void Announce(const std::string& a, const std::string& b, const std::string& c) override {
         banners.push_back(a + "|" + b + "|" + c);
     }
@@ -701,4 +705,46 @@ TEST_CASE("Guests choose who they are on stage") {
     r.party.SetCharacters({{"dora", "Dora", ""}, {"moose", "Moosejaw", ""}, {"fry", "Fry", ""}});
     CHECK(song("two")[0] != "duke");
     CHECK_FALSE(r.party.Characters()[0].empty());
+}
+
+TEST_CASE("Phones are told when their song is up") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    const std::string keys = ",\"p256dh\":\"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4\""
+                             ",\"auth\":\"BTBZMqHH6r4Tts7J_aSIgg\"";
+    const auto at = [&](const std::string& url) { return ",\"endpoint\":\"" + url + "\"" + keys; };
+    const std::string anns = "https://fcm.googleapis.com/fcm/send/ann", bos = "https://web.push.apple.com/bo";
+    r.party.SetAlertKey("key");
+    CHECK(r.Guest(ann, "state")["state"]["alert_key"].Text() == "key");
+    CHECK_FALSE(r.Guest(ann, "state")["state"]["me"]["alerts"].Bool());
+    CHECK_FALSE(r.Raw("{\"do\":\"alerts\"" + at(anns) + "}")["ok"].Bool());  // nobody's
+    CHECK_FALSE(r.Guest(ann, "alerts", at("https://192.168.1.1/admin"))["ok"].Bool());
+    CHECK(r.game.alerts.empty());
+    // turning them on sends one, to show they work
+    CHECK(r.Guest(ann, "alerts", at(anns))["state"]["me"]["alerts"].Bool());
+    CHECK(r.Guest(bo, "alerts", at(bos))["ok"].Bool());
+    CHECK(r.game.alerts.size() == 2);
+    r.game.alerts.clear();
+    // where to send one is a secret
+    CHECK(r.party.Call("{\"do\":\"state\",\"me\":\"" + bo + "\"}", "", 0, r.now).find("googleapis") == std::string::npos);
+
+    const auto v = r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\",\"vocals\"]");
+    const std::string id = ",\"entry\":" + std::to_string(static_cast<int>(v["state"]["queue"].Items()[0]["id"].Number(0)));
+    CHECK(r.Guest(bo, "signup", id + ",\"part\":\"harm2\"")["ok"].Bool());
+    r.Login();
+    r.Tick();
+    CHECK(r.game.alerts.empty());  // in the queue, but not up yet
+    CHECK(r.Host("start")["ok"].Bool());
+    r.Tick(1000);
+    CHECK(r.game.alerts == std::vector<std::string>{anns + "|You're up!|Guitar and Vocals on The one",
+                                                    bos + "|You're up!|Harmony on The one"});  // once each
+    r.game.alerts.clear();
+
+    // a phone someone else takes over tells only them, and off is off
+    CHECK(r.Guest(bo, "alerts", at(anns))["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "state")["state"]["me"]["alerts"].Bool());
+    CHECK_FALSE(r.Guest(bo, "alerts")["state"]["me"]["alerts"].Bool());
+    CHECK(r.Guest(ann, "alerts", at(anns))["ok"].Bool());
+    r.party.ForgetAlerts(anns);
+    CHECK_FALSE(r.Guest(ann, "state")["state"]["me"]["alerts"].Bool());
 }

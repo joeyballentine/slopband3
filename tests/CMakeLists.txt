@@ -156,6 +156,7 @@ add_executable(band3_tests
     menu_lock_test.cpp
     autopilot_test.cpp
     party_api_test.cpp
+    web_push_test.cpp
     band_picks_test.cpp
     pc_text_test.cpp
     online_test.cpp
@@ -278,6 +279,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Party/menu_lock.cpp
     ${BAND3_ROOT}/src/Party/autopilot.cpp
     ${BAND3_ROOT}/src/Party/band_picks.cpp
+    ${BAND3_ROOT}/src/Net/web_push.cpp
     ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
@@ -442,6 +444,8 @@ target_link_libraries(band3_tests PRIVATE Threads::Threads)
 # src/Net/native_socket.cpp and liveless_rooms_client.cpp send and receive over Winsock
 if(WIN32)
     target_link_libraries(band3_tests PRIVATE ws2_32)
+    # src/Net/web_push.cpp encrypts and signs with Windows' cryptography
+    target_link_libraries(band3_tests PRIVATE bcrypt)
 endif()
 # video_decoder_test.cpp decodes clips through FFmpeg (with it) and Media Foundation
 target_sources(band3_tests PRIVATE
@@ -490,8 +494,13 @@ add_executable(band3_party_sim
     ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
     ${BAND3_ROOT}/src/Render/frame_compose.cpp
     ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
+    ${BAND3_ROOT}/src/Net/web_push.cpp
+    ${BAND3_ROOT}/src/Net/sha256.cpp
 )
 target_include_directories(band3_party_sim PRIVATE ${BAND3_ROOT})
+if(WIN32)
+    target_link_libraries(band3_party_sim PRIVATE bcrypt)
+endif()
 
 if(MSVC)
     target_compile_options(band3_tests PRIVATE /W4)

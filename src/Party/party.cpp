@@ -44,6 +44,9 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr char kFile[] = "party_queue.json";
+constexpr char kAlertKeyFile[] = "party_alert_key.bin";
+// a turn that came up longer ago than this is no news
+constexpr int kAlertLasts_s = 300;
 constexpr auto kTick = std::chrono::milliseconds(100);
 constexpr auto kSaveEvery = std::chrono::seconds(1);
 // how often the game's songs are checked for new ones, never during a song
@@ -89,6 +92,7 @@ public:
         notice.detail = detail;
         notices::Post(std::move(notice));
     }
+    void Alert(const net::web_push::Subscription& to, const std::string& title, const std::string& body) override;
 };
 
 // What the main menu's Choose Songs does (ui/main/main_hub.dta's
@@ -175,6 +179,7 @@ struct Runtime {
     std::mutex mutex;  // party, pilot
     GameControl control;
     Party party{control};
+    std::optional<net::web_push::KeyPair> alert_key;  // set before the thread starts
     PilotGame pilot{party};
 
     fs::path config_path;
@@ -200,9 +205,38 @@ Runtime& Rt() {
     return *runtime;
 }
 
-fs::path FilePath() {
+fs::path UserFile(const char* name) {
     const auto* runtime = rex::Runtime::instance();
-    return (runtime ? runtime->user_data_root() : fs::path()) / kFile;
+    return (runtime ? runtime->user_data_root() : fs::path()) / name;
+}
+fs::path FilePath() { return UserFile(kFile); }
+
+// The service can take seconds to answer, and the queue is locked here
+void GameControl::Alert(const net::web_push::Subscription& to, const std::string& title, const std::string& body) {
+    Runtime& rt = Rt();
+    if (!rt.alert_key) return;
+    std::string url;
+    {
+        std::lock_guard lock(rt.url_mutex);
+        url = rt.url;
+    }
+    std::string message = "{\"title\":" + http::JsonString(title) + ",\"body\":" + http::JsonString(body) +
+                          ",\"url\":" + http::JsonString(url) + "}";
+    std::thread([&rt, to, message = std::move(message)] {
+        std::string error;
+        switch (net::web_push::Send(to, message, *rt.alert_key, kAlertLasts_s, error)) {
+            case net::web_push::Result::kSent:
+                break;
+            case net::web_push::Result::kGone: {
+                std::lock_guard lock(rt.mutex);
+                rt.party.ForgetAlerts(to.endpoint);
+                break;
+            }
+            case net::web_push::Result::kFailed:
+                REXLOG_WARN("Party queue: couldn't send a notification: {}", error);
+                break;
+        }
+    }).detach();
 }
 
 void Load(Runtime& rt) {
@@ -495,6 +529,8 @@ void Start(const fs::path& config_path) {
     rt.config_path = config_path;
     rt.stopping = false;
     Load(rt);
+    rt.alert_key = net::web_push::OpenKey(UserFile(kAlertKeyFile));
+    if (rt.alert_key) rt.party.SetAlertKey(net::web_push::Base64Url(rt.alert_key->public_key));
     rt.thread = std::thread([&rt] { Run(rt); });
 }
 

@@ -69,6 +69,7 @@ public:
         std::random_device random;
         return std::to_string(random()) + std::to_string(random()) + std::to_string(random());
     }
+    void Alert(const net::web_push::Subscription&, const std::string&, const std::string&) override {}
     void Announce(const std::string& title, const std::string& line, const std::string& detail) override {
         std::cerr << "[banner] " << title << " | " << line << " | " << detail << "\n";
     }
@@ -181,6 +182,7 @@ int main(int argc, char** argv) {
     party.SetPin("1234");
     party.SetCatalog(Songs());
     party.SetCharacters(Characters());
+    party.SetAlertKey("BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8");
     std::string url;
     Clock::time_point last = Clock::now();
     std::string line;

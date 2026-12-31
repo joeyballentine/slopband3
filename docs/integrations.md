@@ -352,7 +352,21 @@ same character, the second gets a random one. Players' own characters and profil
 
 **You're up.** When someone's song is next and the last one is ending, or the host starts it, the
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
-needs the page open: a locked phone shows nothing, so the game's screen says it too.
+needs the page open, so the game's screen says it too.
+
+**Notifications.** **Notify me** on the queue page has a phone show "You're up!" and vibrate when it's
+locked or in another app. It takes the guest through these steps once:
+
+- Android and computers: press **Allow notifications**, then **Allow**. The browser goes back to the queue.
+- iPhone, with iOS 16.4 or later: add the page to the Home Screen, open **Song queue** from there, then
+  press **Allow notifications**.
+
+Browsers only allow notifications on an https page, so the button opens
+<https://joeyballentine.github.io/slopband3/> (`web/alerts`), which hands the phone's subscription back to
+the queue page. The game's PC and the phones need internet access. Notifications go through the service of
+the browser's maker, encrypted so that only the phone can read them. Phones on silent or Do Not Disturb
+follow those settings. The key the game signs them with is `party_alert_key.bin` in the user data folder:
+without it, guests have to turn notifications on again. Only Windows can send them.
 
 **Singing.** Someone signed up for vocals or a harmony can press **Sing on this phone** when their
 song is up, and use the phone as their microphone

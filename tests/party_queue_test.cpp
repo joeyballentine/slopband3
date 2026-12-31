@@ -213,6 +213,7 @@ TEST_CASE("Saved and read back") {
     n.Add(n.ann, "a2");
     CHECK(n.q.SignUp(b1, Part::kDrums, n.cy, true).empty());
     n.q.SetCharacter(n.ann, "prefab_duke");
+    n.q.SetAlerts(n.ann, {"https://fcm.googleapis.com/x", "key", "auth"});
     CHECK(n.q.Begin(a1, 5).empty());
     const std::string saved = n.q.ToJson();
     Queue back;
@@ -220,6 +221,8 @@ TEST_CASE("Saved and read back") {
     CHECK(back.ToJson() == saved);
     CHECK(back.Find(n.ann)->character == "prefab_duke");
     CHECK(back.Find(n.bo)->character.empty());
+    CHECK(back.Find(n.ann)->alerts == n.q.Find(n.ann)->alerts);
+    CHECK(back.Find(n.bo)->alerts.endpoint.empty());
     CHECK(back.Order() == n.q.Order());
     CHECK(back.Get(b1)->At(Part::kDrums).by_host);
     CHECK(back.Current()->song.title == "a \"quoted\" song");

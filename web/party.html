@@ -35,6 +35,7 @@
     <div id="notes"></div>
     <section id="tab-queue">
       <button id="character" class="who" type="button" hidden></button>
+      <button id="alerts" class="who" type="button" hidden></button>
       <div id="mine"></div>
       <div id="now"></div>
       <h2 id="queue-title">Up next</h2>
@@ -147,6 +148,40 @@ $("character").onclick = () => sheet((d, close) => {
   head.append(el("h2", "", "Choose your character"), button("Close", "plain", close), box);
   d.append(head, grid, none);
 });
+
+// ---- notifications, which a locked phone shows too
+
+// Browsers allow none on a plain HTTP page like this one, so this page
+// (web/alerts) asks for them, and comes back with where to send them
+const ALERTS_PAGE = "https://joeyballentine.github.io/slopband3/";
+const alertsFrom = new URLSearchParams(location.hash.slice(1)).get("alerts");
+if (alertsFrom) {
+  history.replaceState(null, "", location.pathname);
+  try {
+    const {me, ...subscription} = JSON.parse(atob(alertsFrom.replace(/-/g, "+").replace(/_/g, "/")));
+    // an iPhone comes back in a browser that hasn't been here
+    if (me && !kept.get("me")) kept.set("me", me);
+    act("alerts", subscription, "Notifications are on");
+  } catch (e) {}
+}
+let alertsDrawn = "";
+function drawAlerts() {
+  $("alerts").hidden = !state.alert_key;
+  const drawn = state.me.alerts ? "On" : "Turn on";
+  if (drawn === alertsDrawn) return;
+  alertsDrawn = drawn;
+  const bell = el("div", "face any"), text = el("div", "info");
+  bell.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M12 2a1.6 1.6 0 0 1 1.6 1.7A6.4 6.4 0 0 1 18.4 10v4.6l1.9 2.6v1.3H3.7v-1.3l1.9-2.6V10a6.4 6.4 0 0 1 4.8-6.3A1.6 1.6 0 0 1 12 2zM9.6 20h4.8a2.4 2.4 0 0 1-4.8 0z"/></svg>';
+  text.append(el("div", "title", "Notify me"), el("div", "sub", "When your song is up"));
+  $("alerts").replaceChildren(bell, text, el("span", "end", drawn));
+}
+$("alerts").onclick = () => {
+  if (state.me.alerts) {
+    confirmSheet("Turn off notifications?", "Your phone won't tell you when your song is up.", "Turn off", () => act("alerts", {}), true);
+  } else {
+    location.href = ALERTS_PAGE + "#" + new URLSearchParams({back: location.origin + location.pathname, key: state.alert_key, me: kept.get("me")});
+  }
+};
 
 // ---- the queue
 
@@ -398,6 +433,7 @@ onState = () => {
     }
   }
   loadCharacters().then(drawCharacter);
+  drawAlerts();
   drawNow();
   drawQueue();
   drawUp();

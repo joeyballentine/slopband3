@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "src/Net/web_push.h"
 
 // The party queue: songs guests ask for from their phones, who plays what on
 // each, and whose turn it is. This is the part apart from the game and the web
@@ -67,6 +68,8 @@ struct Guest {
     std::array<int8_t, kParts> difficulty{-1, -1, -1, -1, -1, -1, -1};
     // the character they chose (prefab_duke); empty for another each song
     std::string character;
+    // where their phone gets notifications; an empty endpoint for none
+    net::web_push::Subscription alerts;
     std::vector<std::string> notes;  // what changed for them, until their phone has shown it
 };
 
@@ -123,6 +126,9 @@ public:
     // what they play this instrument on, from their next sign-up for it
     void SetDifficulty(int guest, Part part, int difficulty);
     void SetCharacter(int guest, std::string character);
+    void SetAlerts(int guest, net::web_push::Subscription alerts);
+    // the phone's browser no longer takes them
+    void ForgetAlerts(std::string_view endpoint);
     // takes whoever's on it off; as a guest, only yourself
     std::string Leave(int entry, Part part, int guest, bool host);
     // whether someone else signed up there may take it from them (Rules::fair)

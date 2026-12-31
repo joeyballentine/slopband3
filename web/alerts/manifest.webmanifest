@@ -1,0 +1,8 @@
+{
+  "name": "Rock Band song queue",
+  "short_name": "Song queue",
+  "display": "standalone",
+  "background_color": "#050a2c",
+  "theme_color": "#050a2c",
+  "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]
+}

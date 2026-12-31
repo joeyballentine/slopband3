@@ -349,6 +349,23 @@ void Queue::SetCharacter(int guest, std::string character) {
     Touch();
 }
 
+void Queue::SetAlerts(int guest, net::web_push::Subscription alerts) {
+    Guest* g = Find(guest);
+    if (!g) return;
+    // a phone passed to someone else is theirs
+    if (!alerts.endpoint.empty()) ForgetAlerts(alerts.endpoint);
+    g->alerts = std::move(alerts);
+    Touch();
+}
+
+void Queue::ForgetAlerts(std::string_view endpoint) {
+    for (Guest& g : guests_) {
+        if (g.alerts.endpoint != endpoint) continue;
+        g.alerts = {};
+        Touch();
+    }
+}
+
 std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     Entry* e = Mutable(entry);
     const Guest* g = Find(guest);
@@ -561,6 +578,8 @@ std::string Queue::ToJson() const {
                ",\"token\":" + http::JsonString(g.token) + ",\"client\":" + http::JsonString(g.client) +
                ",\"last_turn\":" + std::to_string(g.last_turn) + ",\"played\":" + std::to_string(g.played) +
                ",\"blocked\":" + Bool(g.blocked) + ",\"character\":" + http::JsonString(g.character) +
+               ",\"alerts\":[" + http::JsonString(g.alerts.endpoint) + "," + http::JsonString(g.alerts.p256dh) + "," +
+               http::JsonString(g.alerts.auth) + "]" +
                ",\"difficulty\":[";
         for (size_t p = 0; p < kParts; p++) out += (p ? "," : "") + std::to_string(g.difficulty[p]);
         out += "]}";
@@ -601,6 +620,9 @@ bool Queue::FromJson(std::string_view text) {
         guest.played = Int(g["played"]);
         guest.blocked = g["blocked"].Bool();
         guest.character = g["character"].Text();
+        if (const auto& alerts = g["alerts"].Items(); alerts.size() == 3) {
+            guest.alerts = {alerts[0].Text(), alerts[1].Text(), alerts[2].Text()};
+        }
         ReadDifficulties(g["difficulty"], [&](size_t i, int8_t d) { guest.difficulty[i] = d; });
         if (guest.id <= 0 || guest.name.empty() || q.Find(guest.id)) continue;
         top_guest = std::max(top_guest, guest.id);
