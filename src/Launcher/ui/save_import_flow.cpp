@@ -16,13 +16,6 @@ std::string Megabytes(uint64_t bytes) {
     return buf;
 }
 
-// 2026-11-12_143005 as 2026-11-12 14:30:05 (a -2 after it stays)
-std::string When(const std::string& stamp) {
-    if (stamp.size() < 17 || stamp[10] != '_') return stamp;
-    return stamp.substr(0, 10) + " " + stamp.substr(11, 2) + ":" + stamp.substr(13, 2) + ":" +
-           stamp.substr(15, 2) + stamp.substr(17);
-}
-
 }  // namespace
 
 void SaveImportFlow::Refresh() {
@@ -53,6 +46,14 @@ std::vector<profiles::Profile> SaveImportFlow::Profiles() const {
     std::vector<profiles::Profile> out = host_.profiles ? host_.profiles().profiles : std::vector<profiles::Profile>();
     if (out.empty()) out.push_back(profiles::Profile{profiles::kSdkXuid, "your profile"});
     return out;
+}
+
+std::string SaveImportFlow::ProfileName(const si::Backup& backup) const {
+    if (!backup.xuid) return "";
+    const profiles::Store store = host_.profiles ? host_.profiles() : profiles::Store();
+    const profiles::Profile* p = profiles::Find(store, backup.xuid);
+    if (!p) return store.profiles.empty() ? "" : "a deleted profile";
+    return store.profiles.size() > 1 ? p->name : "";
 }
 
 void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64_t selected) const {
@@ -89,7 +90,8 @@ std::string SaveImportFlow::ImportAbout() const {
 }
 
 std::string SaveImportFlow::RestoreAbout() const {
-    return "Restore a save that was replaced by an import or restore. Backups are kept in " +
+    return "Restore an earlier save. Your saves are backed up each time the game starts (the last " +
+           std::to_string(si::kAutomaticKept) + " of each profile are kept) and before an import. Backups are in " +
            rex::path_to_utf8(folder_ / "save_backups") +
            ". The save you pick is restored at the next start, and the current one is backed up first.";
 }
@@ -166,8 +168,9 @@ void SaveImportFlow::Restore() {
     if (backups_.empty()) return;
     Box box{.title = "Restore a backup"};
     for (const si::Backup& b : backups_) {
-        box.options.push_back(When(b.stamp));
-        box.details.push_back(Megabytes(b.size) + (b.note.empty() ? std::string() : ", " + b.note));
+        si::BackupText text = si::Describe(b, ProfileName(b));
+        box.options.push_back(std::move(text.label));
+        box.details.push_back(text.detail + ", " + Megabytes(b.size));
     }
     box.options.push_back("Back");
     box.details.push_back("");
@@ -180,9 +183,10 @@ void SaveImportFlow::Restore() {
 }
 
 void SaveImportFlow::ConfirmRestore(const si::Backup& backup) {
+    const si::BackupText text = si::Describe(backup, ProfileName(backup));
     Box box{.title = "Restore this save?",
-            .lines = {"The save from " + When(backup.stamp) +
-                      " will replace a save the next time the game starts. The replaced save is "
+            .lines = {text.label + ". " + text.detail + ".",
+                      "This will replace a save the next time the game starts. The replaced save is "
                       "backed up first."}};
     if (pending_) box.lines.push_back("The import already waiting will be cancelled.");
     AddProfileOptions(box, "Restore", backup.xuid ? backup.xuid : profiles::kSdkXuid);

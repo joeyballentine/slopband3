@@ -49,6 +49,7 @@
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
+#include "Content/profiles.h"
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
 #include "Game/overshell_pc_menu.h"
@@ -643,6 +644,8 @@ class Band3App : public rex::ReXApp {
     band3::song_cache::DeletePending(runtime()->user_data_root());
     // a save imported or restored in the settings, before the game loads its saves
     ApplyImportedSave(runtime()->user_data_root());
+    // and a copy of each profile's save as it was before this game
+    BackUpSaves(runtime()->user_data_root());
     // content imports staged in game (swaps/removals), before mounts and live content scan
     ApplyPendingContentImports(runtime()->user_data_root());
     // band3's own files the game reads, there before game:\ lists its folders
@@ -982,6 +985,28 @@ class Band3App : public rex::ReXApp {
     } else {
       REXLOG_INFO("Save import: applied {}; the save it replaced is in {}", result.source,
                   rex::path_to_utf8(result.backup));
+    }
+  }
+
+  // each profile's save copied to save_backups, the newest few kept
+  // (save_import.h); a failure is only logged
+  static void BackUpSaves(const std::filesystem::path& user_data) {
+    for (const auto& done : band3::save_import::BackUpSaves(user_data, band3::save_import::NowStamp())) {
+      const std::string profile = band3::profiles::XuidText(done.xuid);
+      if (!done.folder.empty()) {
+        REXLOG_INFO("Save backups: copied profile {}'s save to {}{}", profile,
+                    rex::path_to_utf8(done.folder),
+                    done.deleted ? "; old automatic backups deleted: " + std::to_string(done.deleted) : "");
+      }
+      if (done.damaged) {
+        REXLOG_WARN(
+            "Save backups: profile {}'s save looks damaged, so it isn't backed up and the older "
+            "backups are kept: {} If progress is missing, use Settings > Game > Profile > Restore "
+            "a backup",
+            profile, done.problem);
+      } else if (!done.problem.empty()) {
+        REXLOG_WARN("Save backups: profile {}: {}", profile, done.problem);
+      }
     }
   }
 
