@@ -257,6 +257,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
     ${BAND3_ROOT}/src/Content/package_scan.cpp
+    ${BAND3_ROOT}/src/Content/header_cache.cpp
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
     ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/content_import.cpp
