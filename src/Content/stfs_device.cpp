@@ -102,8 +102,11 @@ X_STATUS PackageEntry::Open(uint32_t desired_access, File** out_file) {
 
 class PackageDevice : public Device {
 public:
-    PackageDevice(std::string_view mount_path, std::unique_ptr<StfsReader> reader)
-        : Device(mount_path), reader_(std::move(reader)) {}
+    PackageDevice(std::string_view mount_path, const std::filesystem::path& package,
+                  std::unique_ptr<StfsReader> reader)
+        : Device(mount_path), package_(package), reader_(std::move(reader)) {}
+
+    const std::filesystem::path& package() const { return package_; }
 
     bool Initialize() override {
         auto root = std::make_unique<PackageEntry>(this, nullptr, "", reader_.get(), nullptr);
@@ -138,6 +141,7 @@ public:
 
 private:
     std::string name_ = "STFS";
+    std::filesystem::path package_;
     std::unique_ptr<StfsReader> reader_;
     std::unique_ptr<PackageEntry> root_;
 };
@@ -147,13 +151,22 @@ private:
 std::unique_ptr<Device> OpenPackageDevice(std::string_view mount_path, const std::filesystem::path& path) {
     std::string why;
     if (auto reader = StfsReader::Open(path, &why)) {
-        auto device = std::make_unique<PackageDevice>(mount_path, std::move(reader));
+        auto device = std::make_unique<PackageDevice>(mount_path, path, std::move(reader));
         if (device->Initialize()) return device;
     }
     REXLOG_DEBUG("content: {}: {}, so the SDK reads it", rex::path_to_utf8(path), why);
     auto device = std::make_unique<rex::filesystem::StfsContainerDevice>(mount_path, path);
     if (!device->Initialize()) return nullptr;
     return device;
+}
+
+HostBytes FindHostBytes(Entry& entry, uint64_t offset, uint64_t size) {
+    auto* file = dynamic_cast<PackageEntry*>(&entry);
+    if (!file || offset >= file->size()) return {};
+    const StfsReader::Blocks* blocks = file->Blocks();
+    if (!blocks) return {};
+    return {static_cast<PackageDevice*>(file->device())->package(),
+            file->reader()->Runs(*blocks, offset, std::min<uint64_t>(size, file->size() - offset))};
 }
 
 }

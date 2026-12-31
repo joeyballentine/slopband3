@@ -194,6 +194,24 @@ bool StfsReader::FileBlocks(const Node& node, Blocks* out) {
     return ChainBlocks(node.start_block, out->count, &out->chain);
 }
 
+std::vector<StfsReader::Run> StfsReader::Runs(const Blocks& blocks, uint64_t offset, uint64_t want) const {
+    std::vector<Run> runs;
+    for (uint64_t at = offset; at < offset + want;) {
+        const uint64_t i = at / kBlockSize;
+        if (i >= blocks.count) break;
+        const uint64_t start = BlockOffset(blocks.at(uint32_t(i))) + at % kBlockSize;
+        const uint64_t size = std::min(kBlockSize - at % kBlockSize, offset + want - at);
+        // the blocks run on in the file up to the next hash table
+        if (!runs.empty() && runs.back().offset + runs.back().size == start) {
+            runs.back().size += size;
+        } else {
+            runs.push_back({start, size});
+        }
+        at += size;
+    }
+    return runs;
+}
+
 bool StfsReader::Read(const Blocks& blocks, uint64_t size, uint64_t offset, std::span<uint8_t> out,
                       size_t* got) {
     *got = 0;
@@ -201,22 +219,11 @@ bool StfsReader::Read(const Blocks& blocks, uint64_t size, uint64_t offset, std:
     const uint64_t want = std::min<uint64_t>(out.size(), size - offset);
     std::lock_guard lock(mutex_);
     uint64_t done = 0;
-    while (done < want) {
-        const uint64_t at = offset + done;
-        uint32_t i = uint32_t(at / kBlockSize);
-        if (i >= blocks.count) return false;
-        const uint64_t start = BlockOffset(blocks.at(i)) + at % kBlockSize;
-        // as far as the blocks run on in the file: up to the next hash table
-        uint64_t run = kBlockSize - at % kBlockSize;
-        while (done + run < want && i + 1 < blocks.count &&
-               BlockOffset(blocks.at(i + 1)) == BlockOffset(blocks.at(i)) + kBlockSize) {
-            run += kBlockSize;
-            i++;
-        }
-        run = std::min(run, want - done);
-        if (!ReadAt(start, out.data() + done, size_t(run))) return false;
-        done += run;
+    for (const Run& run : Runs(blocks, offset, want)) {
+        if (!ReadAt(run.offset, out.data() + done, size_t(run.size))) return false;
+        done += run.size;
     }
+    if (done < want) return false;
     *got = size_t(done);
     return true;
 }

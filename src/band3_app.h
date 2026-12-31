@@ -44,6 +44,7 @@
 #include "Audio/pw_audio.h"
 #include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
+#include "Audio/music_readahead.h"
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
@@ -752,6 +753,7 @@ class Band3App : public rex::ReXApp {
     // the Stage Kits go dark
     band3::lights::Stop();
     band3::audio::StopUsbMics();
+    band3::audio::StopMusicReadAhead();
   }
 
   // the SDK applies the fullscreen cvar to the window itself

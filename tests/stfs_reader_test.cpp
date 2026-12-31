@@ -89,6 +89,17 @@ void CheckPackage(uint32_t sex, const char* file_name) {
     const uint64_t at = 166 * 0x1000 + 100;
     const auto middle = ReadWhole(*reader, *big, at, 0x6000);
     CHECK(middle == std::vector<uint8_t>(want.begin() + at, want.begin() + at + 0x6000));
+    // where those bytes are in the package file: a stretch on each side of the table
+    StfsReader::Blocks blocks;
+    REQUIRE(reader->FileBlocks(*big, &blocks));
+    const auto runs = reader->Runs(blocks, at, 0x6000);
+    CHECK(runs.size() == 2);
+    std::vector<uint8_t> from_runs;
+    for (const auto& run : runs) {
+        from_runs.insert(from_runs.end(), built.bytes.begin() + run.offset, built.bytes.begin() + run.offset + run.size);
+    }
+    CHECK(from_runs == middle);
+    CHECK(reader->Runs(blocks, uint64_t(blocks.count) * 0x1000, 1).empty());
     const auto tail = ReadWhole(*reader, *big, big->length - 10, 100);
     CHECK(tail == std::vector<uint8_t>(want.end() - 10, want.end()));
     reader.reset();

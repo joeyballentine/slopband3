@@ -120,6 +120,7 @@ add_executable(band3_tests
     package_scan_test.cpp
     open_ahead_test.cpp
     stfs_reader_test.cpp
+    music_readahead_test.cpp
     save_import_test.cpp
     content_import_test.cpp
     content_import_runtime_test.cpp

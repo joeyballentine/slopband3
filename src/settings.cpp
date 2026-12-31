@@ -1123,6 +1123,11 @@ REXCVAR_DEFINE_BOOL(preload_song_start_resources, true, "Band3/Advanced/Game cod
     "of reading it again as each song starts, which can make that frame late. Uses one small "
     "font's memory");
 
+REXCVAR_DEFINE_BOOL(music_read_ahead, true, "Band3/Advanced/Game code",
+    "Read a playing song's audio from the drive a few seconds before the game does. The game reads "
+    "it on the thread that makes its frames, so a slow or sleeping drive makes a frame late. Turn "
+    "off to leave all the reading to the game");
+
 REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
     "Free the copy the game's script command {array X} makes once nothing uses it. The game "
     "never frees them, and Rock Band 3 Deluxe makes about 220 KB of them a song, which over a "

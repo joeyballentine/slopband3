@@ -66,6 +66,16 @@ public:
     bool Read(const Blocks& blocks, uint64_t size, uint64_t offset, std::span<uint8_t> out,
               size_t* got);
 
+    // a stretch of the package file
+    struct Run {
+        uint64_t offset = 0;
+        uint64_t size = 0;
+        bool operator==(const Run&) const = default;
+    };
+    // where `want` bytes of a file at `offset` are in the package file, in order;
+    // it stops at the file's last block
+    std::vector<Run> Runs(const Blocks& blocks, uint64_t offset, uint64_t want) const;
+
     // the byte offset of data block `block` in the package file
     uint64_t BlockOffset(uint32_t block) const;
 

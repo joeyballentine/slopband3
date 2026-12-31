@@ -6,7 +6,10 @@
 #include <filesystem>
 #include <memory>
 #include <string_view>
+#include <vector>
 #include <rex/filesystem/device.h>
+#include <rex/filesystem/entry.h>
+#include "stfs_reader.h"
 
 namespace band3::content {
 
@@ -14,5 +17,14 @@ namespace band3::content {
 // can't be read
 std::unique_ptr<rex::filesystem::Device> OpenPackageDevice(std::string_view mount_path,
                                                            const std::filesystem::path& path);
+
+// where some of the game's bytes are on this PC
+struct HostBytes {
+    std::filesystem::path file;
+    std::vector<StfsReader::Run> runs;
+};
+// `size` bytes at `offset` of a file on one of these devices, fewer at its end;
+// none for another device's entry, or a package the SDK reads
+HostBytes FindHostBytes(rex::filesystem::Entry& entry, uint64_t offset, uint64_t size);
 
 }
