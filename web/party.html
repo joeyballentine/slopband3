@@ -116,7 +116,7 @@ const anyone = () => el("div", "face any", "?");
 let characterDrawn = "";
 function drawCharacter() {
   const found = characters.find(([name]) => name === state.me.character);
-  $("character").hidden = !characters.length;
+  $("character").hidden = !characters.length || !state.own_characters;
   const drawn = characters.length && (found ? found[0] : "random");
   if (drawn === characterDrawn) return;
   characterDrawn = drawn;
@@ -195,7 +195,7 @@ fetch("/sing").then((reply) => { phonesSing = reply.ok; }, () => {});
 // to the page to sing on, for whoever has signed up for a vocal part
 function singButtons(parts) {
   const sung = parts.find(singing);
-  if (!phonesSing || !sung) return [];
+  if (!phonesSing || !state.phones_sing || !sung) return [];
   const part = sung === "vocals" ? "lead" : sung;
   return [button("Sing on this phone", "", () => { location.href = "/sing#from=party&part=" + part; })];
 }

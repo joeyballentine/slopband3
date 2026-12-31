@@ -28,6 +28,8 @@ std::string Api(std::string_view body);
 std::string Audio(std::string_view target, std::string_view samples);
 // whether any phone is
 bool Singing();
+// the party's host can turn it off (Phones::Allow)
+void Allow(bool allowed);
 // often: lets go of the phones that have gone
 void Tick();
 

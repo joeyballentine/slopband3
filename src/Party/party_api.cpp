@@ -65,6 +65,13 @@ std::string ScreenJson(const ScreenRules& r) {
            ",\"spot_size\":" + std::to_string(r.size);
 }
 
+// those the host page only switches on and off
+std::string SwitchesJson(const HostSettings& s) {
+    return std::string("\"phones_sing\":") + Bool(s.phones_sing) + ",\"notify\":" + Bool(s.notify) +
+           ",\"own_characters\":" + Bool(s.own_characters) + ",\"guest_names\":" + Bool(s.guest_names) +
+           ",\"part_picks\":" + Bool(s.part_picks);
+}
+
 std::string Capitalized(std::string_view text) {
     std::string out(text);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
@@ -263,6 +270,7 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
                                 : queue_.Leave(args.Int("entry"), *part, guest, false);
     }
     if (what == "character") {
+        if (!settings_.own_characters) return "The host turned off choosing characters";
         // empty for another each song
         const std::string name = args.Text("character");
         if (!name.empty() && !HasCharacter(name)) return "The game doesn't have that character";
@@ -273,6 +281,7 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         // empty to turn them off
         net::web_push::Subscription alerts{args.Text("endpoint"), args.Text("p256dh"), args.Text("auth")};
         if (alerts.endpoint.empty()) return queue_.SetAlerts(guest, {}), std::string();
+        if (!settings_.notify) return "The host turned off notifications";
         if (!net::web_push::Valid(alerts)) return "This browser's notifications aren't supported";
         queue_.SetAlerts(guest, alerts);
         control_.Alert(alerts, "Notifications are on", "You'll get one like this when your song is up.");
@@ -352,6 +361,11 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("keep_playing", settings_.keep_playing);
         flag("auto_next", settings_.auto_next);
         flag("regular_random", settings_.regular_random);
+        flag("phones_sing", settings_.phones_sing);
+        flag("notify", settings_.notify);
+        flag("own_characters", settings_.own_characters);
+        flag("guest_names", settings_.guest_names);
+        flag("part_picks", settings_.part_picks);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
         flag("board", settings_.screen.board);
@@ -498,7 +512,7 @@ const Entry* Party::OnStage() const {
 BandCharacters Party::Characters() const {
     BandCharacters out;
     const Entry* entry = OnStage();
-    if (!entry || characters_.empty()) return out;
+    if (!entry || characters_.empty() || !settings_.own_characters) return out;
     // the lead and the harmonies are one singer on stage: the first of them
     std::array<const Guest*, std::tuple_size_v<BandCharacters>> guests{};
     for (size_t i = 0; i < kParts; i++) {
@@ -527,7 +541,7 @@ BandCharacters Party::Characters() const {
 BandNames Party::Names() const {
     BandNames names;
     const Entry* entry = OnStage();
-    if (!entry) return names;
+    if (!entry || !settings_.guest_names) return names;
     for (size_t i = 0; i < kParts; i++) {
         const Guest* g = queue_.Find(entry->slots[i].guest);
         if (!g) continue;
@@ -540,7 +554,7 @@ BandNames Party::Names() const {
 
 BandPicks Party::Picks() const {
     const Entry* entry = queue_.Get(starting_);
-    if (!entry || was_in_song_ || game_.screen != "part_difficulty_screen") return {};
+    if (!entry || !settings_.part_picks || was_in_song_ || game_.screen != "part_difficulty_screen") return {};
     return PickParts(*entry, game_.band, pad_guests_);
 }
 
@@ -651,6 +665,7 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
 }
 
 void Party::AlertUp() {
+    if (!settings_.notify) return;
     const Entry* entry = queue_.Get(Up());
     if (!entry || entry->id == alerted_) return;
     alerted_ = entry->id;
@@ -824,7 +839,9 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
            ",\"length_ms\":" + std::to_string(was_in_song_ ? game_.length_ms : 0) +
            ",\"score\":" + std::to_string(game_.score) + ",\"url\":" + JsonString(game_.url) + "}";
 
-    out += ",\"alert_key\":" + JsonString(alert_key_) + ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
+    // without the key, the guests' page doesn't offer notifications
+    out += ",\"alert_key\":" + JsonString(settings_.notify ? alert_key_ : "") +
+           ",\"phones_sing\":" + Bool(settings_.phones_sing) + ",\"own_characters\":" + Bool(settings_.own_characters) + ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
     out += ",\"current\":" + (queue_.Current() ? EntryState(*queue_.Current(), caller, true) : std::string("null"));
     out += ",\"queue\":[";
     bool first = true;
@@ -849,6 +866,7 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
                ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"regular_random\":" + Bool(settings_.regular_random) + ",\"auto_next\":" + Bool(settings_.auto_next) +
                ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) +
+               "," + SwitchesJson(settings_) +
                ",\"volume\":" + std::to_string(game_.volume) + ",\"muted\":" + Bool(game_.muted) +
                ",\"venue\":" + JsonString(game_.venue) + ",\"venues\":[";
         for (size_t i = 0; i < game_.venues.size(); i++) out += (i ? "," : "") + JsonString(game_.venues[i]);
@@ -901,7 +919,8 @@ std::string Party::Save() const {
                ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"regular_random\":" + Bool(settings_.regular_random) +
                       ",\"auto_next\":" + Bool(settings_.auto_next) +
                       ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
-                      ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "},\"pin\":" + JsonString(pin_) +
+                      ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "," + SwitchesJson(settings_) +
+                      "},\"pin\":" + JsonString(pin_) +
                       ",\"hosts\":[";
     for (size_t i = 0; i < hosts_.size(); i++) out += (i ? "," : "") + JsonString(hosts_[i]);
     return out + "]}";
@@ -925,6 +944,11 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.keep_playing = s["keep_playing"].Bool(true);
     settings_.auto_next = s["auto_next"].Bool(true);
     settings_.regular_random = s["regular_random"].Bool(true);
+    settings_.phones_sing = s["phones_sing"].Bool(true);
+    settings_.notify = s["notify"].Bool(true);
+    settings_.own_characters = s["own_characters"].Bool(true);
+    settings_.guest_names = s["guest_names"].Bool(true);
+    settings_.part_picks = s["part_picks"].Bool(true);
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
     settings_.screen.board = s["board"].Bool(true);

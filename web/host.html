@@ -179,10 +179,18 @@
           <div class="field"><span>Instruments available</span></div>
           <div id="parts" class="chips"></div>
         </div>
+        <h2>Guests' phones</h2>
+        <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="phones_sing"><span>Let guests sing on their phones
+            <span class="muted">Turn off to use only the PC's microphones</span></span></label>
+          <label class="switch"><input type="checkbox" data-set="notify"><span>Let guests get notifications</span></label>
+        </div>
         <h2>Between songs</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="auto_next"><span>Start the next song automatically</span></label>
           <label class="field"><span>Seconds between songs</span><input type="number" min="5" max="300" data-set="auto_delay"></label>
+          <label class="switch"><input type="checkbox" data-set="part_picks"><span>Give players the part and difficulty they signed up for
+            <span class="muted">Turn off to have them choose in the game</span></span></label>
         </div>
         <h2>On the game's screen</h2>
         <div class="panel">
@@ -192,6 +200,7 @@
             <option value="1">Under the score</option><option value="2">Top left</option><option value="3">Top right</option>
             <option value="4">Bottom left</option><option value="5">Bottom right</option><option value="0">Off</option></select></label>
           <label class="field"><span>Size</span><select data-set="spot_size"><option value="0">Small</option><option value="1">Medium</option><option value="2">Large</option></select></label>
+          <label class="switch"><input type="checkbox" data-set="guest_names"><span>Show guests' names during songs</span></label>
         </div>
         <h2>While the menus are locked</h2>
         <div class="panel">
@@ -205,6 +214,7 @@
         </div>
         <h2>Characters</h2>
         <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="own_characters"><span>Let guests choose their characters</span></label>
           <label class="switch"><input type="checkbox" data-set="regular_random"><span>Leave special characters out of random picks
             <span class="muted">Guests can still choose them</span></span></label>
         </div>

@@ -55,6 +55,11 @@ struct HostSettings {
     bool no_fail = true;
     bool keep_playing = true;  // the song goes on while someone joining it chooses
     bool regular_random = true;  // characters nobody chose are regular ones
+    bool phones_sing = true;     // guests' phones can be microphones
+    bool notify = true;          // and be sent notifications
+    bool own_characters = true;  // guests choose who they are on stage
+    bool guest_names = true;     // the game shows them in place of the players' own
+    bool part_picks = true;      // players get the part and difficulty they signed up for
 };
 
 // the game as the pages show it

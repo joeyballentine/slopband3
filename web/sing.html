@@ -222,7 +222,7 @@ function hear(message) {
 }
 
 const PROBLEMS = {taken: "Someone else is singing that part", full: "All of the game's microphones are in use",
-                  rate: "This phone's microphone isn't supported"};
+                  rate: "This phone's microphone isn't supported", off: "The host turned off singing on phones"};
 
 async function join(wanted, take) {
   const settings = stream.getAudioTracks()[0].getSettings();

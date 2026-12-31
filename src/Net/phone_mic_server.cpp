@@ -121,6 +121,7 @@ const char* ErrorCode(Phones::JoinResult result) {
         case Phones::JoinResult::kPartTaken: return "taken";
         case Phones::JoinResult::kNoSlot: return "full";
         case Phones::JoinResult::kBadRate: return "rate";
+        case Phones::JoinResult::kOff: return "off";
     }
     return "";
 }
@@ -210,6 +211,12 @@ std::string Audio(std::string_view target, std::string_view samples) {
 bool Singing() {
     std::lock_guard lock(g_mutex);
     return std::ranges::contains(g_phones.Taken(), true);
+}
+
+void Allow(bool allowed) {
+    std::lock_guard lock(g_mutex);
+    g_phones.Allow(allowed);
+    UpdateLateness();
 }
 
 void Tick() {

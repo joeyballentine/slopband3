@@ -35,6 +35,7 @@ std::optional<int> PickSlot(Part part, const SlotUses& uses, const std::array<bo
 
 Phones::JoinResult Phones::Join(Part part, int rate, const std::string& token, bool take,
                                 Clock::time_point now) {
+    if (!allowed_) return JoinResult::kOff;
     if (rate < audio::phone_mic::kMinRate || rate > audio::phone_mic::kMaxRate) return JoinResult::kBadRate;
     Expire(now);
     const auto wanted = static_cast<size_t>(part);
@@ -65,6 +66,12 @@ void Phones::Leave(std::string_view token) {
     for (size_t i = 0; i < kParts; i++) {
         if (phones_[i] && phones_[i]->token == token) Drop(i);
     }
+}
+
+void Phones::Allow(bool allowed) {
+    allowed_ = allowed;
+    if (allowed) return;
+    for (size_t i = 0; i < kParts; i++) Drop(i);
 }
 
 bool Phones::Audio(std::string_view token, uint64_t at, std::string_view samples, double delay_ms,

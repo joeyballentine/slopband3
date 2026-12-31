@@ -31,6 +31,7 @@
 #include "src/Net/http_game.h"
 #include "src/Net/http_server.h"
 #include "src/Net/local_address.h"
+#include "src/Net/phone_mic_server.h"
 #include "src/Net/song_pick_qr_model.h"
 #include "src/Test/game_state.h"
 #include "src/notices.h"
@@ -443,6 +444,7 @@ void Run(Runtime& rt) {
             SetBandPicks({}, 0);
             auto_singer::SetSignUp({});
             SetPreviewSong({});
+            phone_mics::Allow(true);
             rt.Show(nullptr);
             continue;
         }
@@ -487,7 +489,8 @@ void Run(Runtime& rt) {
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());
             SetBandCharacters(rt.party.Characters());
-            PickRegularCharacters(rt.party.Settings().regular_random);
+            PickRegularCharacters(set.regular_random);
+            phone_mics::Allow(set.phones_sing);
             SetBandPicks(rt.party.Picks(), rt.party.Starts());
             auto_singer::SetSignUp(rt.party.Singer());
             // the song list plays it, so only over that

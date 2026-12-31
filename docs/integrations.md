@@ -382,6 +382,17 @@ opens the player's own menu instead, which has **Drop Out**. The host page lists
 a button to join or drop each, which also takes out one whose controller has died. The last player
 can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
 
+**Turning things off.** The host page's Settings tab has a switch for each of these. The one for
+singing also works during a song. All are kept for the next party:
+
+| Switch | Off |
+|---|---|
+| **Let guests sing on their phones** | phones that are singing stop, and none can start |
+| **Let guests get notifications** | none are sent, and **Notify me** is hidden |
+| **Give players the part and difficulty they signed up for** | they choose in the game. A singer the game adds keeps theirs |
+| **Show guests' names during songs** | the players' own names show |
+| **Let guests choose their characters** | the game picks everyone's |
+
 **No Fail** is on while the party queue is, until you turn it off on the host page. As with the
 game's own, those runs don't count as bests in Score history.
 

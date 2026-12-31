@@ -357,3 +357,21 @@ TEST_CASE("a phone's delay is what it says plus the wait here, whatever it says"
     phones.Audio("a", 0, kSamples, 1e300, kStart);
     CHECK(phones.DelaysMs()[1] <= 250);
 }
+
+TEST_CASE("with phones turned off, those singing are let go and none can join") {
+    FakeSlots slots;
+    Phones phones(slots);
+    REQUIRE(phones.Join(Part::kLead, 48000, "a", false, kStart) == Join::kJoined);
+    REQUIRE(phones.Join(Part::kHarm3, 48000, "b", false, kStart) == Join::kJoined);
+    phones.Allow(true);  // as it was
+    CHECK(phones.SlotOf("a") == 0);
+
+    phones.Allow(false);
+    CHECK(phones.Taken() == std::array<bool, kParts>{});
+    for (const auto& slot : slots.attached) CHECK(!slot);
+    CHECK_FALSE(phones.Audio("a", 0, kSamples, 0, kStart));
+    CHECK(phones.Join(Part::kLead, 48000, "a", true, kStart) == Join::kOff);
+
+    phones.Allow(true);
+    CHECK(phones.Join(Part::kLead, 48000, "a", false, kStart) == Join::kJoined);
+}

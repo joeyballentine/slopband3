@@ -601,6 +601,69 @@ TEST_CASE("The band has the names of the guests on the song") {
     CHECK(r.party.Names() == BandNames{});
 }
 
+TEST_CASE("The host turns off what isn't working") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    r.party.SetAlertKey("key");
+    r.party.SetCharacters({{"duke", "The Duke", ""}, {"dora", "Dora", ""}});
+    const std::string alerts = ",\"endpoint\":\"https://fcm.googleapis.com/fcm/send/ann\""
+        ",\"p256dh\":\"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4\""
+        ",\"auth\":\"BTBZMqHH6r4Tts7J_aSIgg\"";
+    CHECK(r.Guest(ann, "alerts", alerts)["ok"].Bool());
+    r.game.alerts.clear();
+    CHECK(r.Guest(ann, "character", ",\"character\":\"duke\"")["ok"].Bool());
+    r.Guest(ann, "add", R"(,"song":"one","parts":["guitar"],"difficulty":{"guitar":"hard"})");
+    r.view.band[0].place.known = r.view.band[0].place.joined = true;
+    r.view.band[0].controller = 1;
+
+    const std::string names[] = {"phones_sing", "notify", "own_characters", "guest_names", "part_picks"};
+    const auto set = [&](const char* value) {
+        std::string all;
+        for (const auto& name : names) all += ",\"" + name + "\":" + value;
+        return r.Host("set", all);
+    };
+    CHECK_FALSE(r.Guest(ann, "set", ",\"phones_sing\":false")["ok"].Bool());
+    CHECK(r.party.Settings().phones_sing);
+    const auto off = set("false");
+    for (const auto& name : names) CHECK_FALSE(off["state"]["settings"][name].Bool(true));
+
+    // what the guests' page goes by
+    const auto seen = r.Guest(ann, "state")["state"];
+    CHECK_FALSE(seen["phones_sing"].Bool(true));
+    CHECK_FALSE(seen["own_characters"].Bool(true));
+    CHECK(seen["alert_key"].Text().empty());
+    CHECK_FALSE(r.Guest(ann, "alerts", alerts)["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "character", ",\"character\":\"dora\"")["ok"].Bool());
+
+    r.Tick();
+    r.Host("start", ",\"entry\":0");
+    r.Go("part_difficulty_screen");
+    CHECK(r.game.alerts.empty());
+    CHECK(r.party.Names() == BandNames{});
+    CHECK(r.party.Characters() == BandCharacters{});
+    CHECK(r.party.Picks() == BandPicks{});
+
+    // on again, with what the guests had chosen
+    set("true");
+    r.Tick();
+    CHECK(r.game.alerts.size() == 1);
+    CHECK(r.party.Names()[0] == "Ann");
+    CHECK(r.party.Characters()[0] == "duke");
+    CHECK(r.party.Picks()[0] == BandPick{Part::kGuitar, false, 2});
+
+    // each is kept apart from the others, also for another party
+    for (const auto& name : names) {
+        set("true");
+        r.Host("set", ",\"" + name + "\":false");
+        Rig later;
+        CHECK(later.party.Load(r.party.Save(), false));
+        later.Login();
+        const auto kept = later.Host("set")["state"]["settings"];
+        for (const auto& other : names) CHECK(kept[other].Bool(other == name) == (other != name));
+    }
+}
+
 TEST_CASE("The players of a song started from the queue get what they signed up for") {
     Rig r;
     r.Login();

@@ -55,11 +55,13 @@ public:
 
     explicit Phones(Slots& slots) : slots_(slots) {}
 
-    enum class JoinResult { kJoined, kPartTaken, kNoSlot, kBadRate };
+    enum class JoinResult { kJoined, kPartTaken, kNoSlot, kBadRate, kOff };
     // `token` names the phone from then on. A phone singing a part already
     // (its `token`) changes to this one. `take` takes the part from another phone.
     JoinResult Join(Part part, int rate, const std::string& token, bool take, Clock::time_point now);
     void Leave(std::string_view token);
+    // false lets go of every phone, and none can join until it's true again
+    void Allow(bool allowed);
 
     // 16-bit little-endian samples; `at` as Stream::Push has it. `delay_ms`: how
     // long the phone says they took from its microphone to here. False for a
@@ -89,6 +91,7 @@ private:
     void Drop(size_t part);
 
     Slots& slots_;
+    bool allowed_ = true;
     std::array<std::optional<Phone>, kParts> phones_;  // by Part
 };
 
