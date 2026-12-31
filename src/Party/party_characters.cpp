@@ -7,6 +7,7 @@
 #include <optional>
 #include "band_picks.h"
 #include "generated/band3_init.h"
+#include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
 #include "src/Test/game_state.h"
 
@@ -17,10 +18,16 @@
 // characters take their place in the requests: BandUser::SetChar would also make
 // them the profile's.
 //
+// BandWardrobe::LoadMainCharacters then gives out the instruments. It asks for
+// each slot's player's, and gives the empty slots what's left: the microphone to
+// a character of the singer's gender, the rest in order. A guest's character in
+// an empty slot is given the part the guest has.
+//
 // Offsets are TU5's.
 
 extern "C" void __imp__CharSync__UpdateCharCache(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__CharCache__Request(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__BandWardrobe__GetUserTrack(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(BandUserMgr__GetUserFromSlot);
 REX_EXTERN(PrefabMgr__GetPrefabMgr);
 REX_EXTERN(PrefabMgr__GetPrefab);
@@ -38,7 +45,10 @@ constexpr uint32_t kState_ChoosePart = 10;
 constexpr uint32_t kState_ChoosePartWait = 11;
 constexpr uint32_t kPrefabMgr_Slots = 88;  // vector<PrefabChar*>
 
-using SlotCharacters = std::array<std::string, kSlots>;
+// the game's names for them, by Part
+constexpr std::array<const char*, 5> kInstrumentNames{"guitar", "bass", "drum", "keyboard", "mic"};
+
+using SlotCharacters = std::array<PlacedCharacter, kSlots>;
 
 std::mutex g_mutex;
 BandCharacters g_characters;
@@ -152,11 +162,12 @@ extern "C" REX_FUNC(CharSync__UpdateCharCache) {
     g_requests = {};
     g_spares_used = {};
     for (size_t slot = 0; slot < kSlots; slot++) {
-        if (g_shown[slot].empty()) continue;
-        if (const uint32_t prefab = FindPrefab(ctx, base, g_shown[slot])) {
+        const std::string& character = g_shown[slot].character;
+        if (character.empty()) continue;
+        if (const uint32_t prefab = FindPrefab(ctx, base, character)) {
             g_requests[slot] = Desc(ctx, base, prefab);
         } else {
-            REXLOG_WARN("Party queue: the game has no character {}", g_shown[slot]);
+            REXLOG_WARN("Party queue: the game has no character {}", character);
         }
     }
     g_updating = true;
@@ -177,4 +188,18 @@ extern "C" REX_FUNC(CharCache__Request) {
         if (desc) REX_STORE_U32(first, desc);
     }
     __imp__CharCache__Request(ctx, base);
+}
+
+// (DataNode* result, BandWardrobe*, int slot): unhandled for a slot nobody has
+extern "C" REX_FUNC(BandWardrobe__GetUserTrack) {
+    using namespace band3::party_queue;
+    const uint32_t result = ctx.r3.u32;
+    const uint32_t slot = ctx.r5.u32;
+    __imp__BandWardrobe__GetUserTrack(ctx, base);
+    if (slot >= kSlots || g_shown[slot].character.empty()) return;
+    auto* node = reinterpret_cast<band3::DataNode*>(REX_RAW_ADDR(result));
+    if (node->type != band3::kDataUnhandled) return;
+    PPCContext call = CallContext(ctx);
+    node->value = band3::Symbol(call, base, kInstrumentNames[static_cast<size_t>(g_shown[slot].part)]).value(base);
+    node->type = band3::kDataSymbol;
 }

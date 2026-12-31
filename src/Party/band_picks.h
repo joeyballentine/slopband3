@@ -37,10 +37,15 @@ struct SlotPart {
     std::optional<Part> part;
 };
 
-// The characters, by Part, in the slots the game has play each. The slots nobody
-// has get the instruments left, in the order BandWardrobe::LoadMainCharacters
-// gives them: guitar, bass, vocals, drums. A phone's singer has no slot, so
-// that's how theirs is found.
-std::array<std::string, 4> PlaceCharacters(std::array<std::string, 5> characters, const std::array<SlotPart, 4>& slots);
+struct PlacedCharacter {
+    std::string character;  // empty for the game's own
+    Part part{};            // what they play
+    bool operator==(const PlacedCharacter&) const = default;
+};
+
+// The characters, by Part, in the slots of whoever plays each. Those of the parts
+// no slot has, such as a phone's singer, go in the slots nobody has.
+std::array<PlacedCharacter, 4> PlaceCharacters(std::array<std::string, 5> characters,
+                                               const std::array<SlotPart, 4>& slots);
 
 }  // namespace band3::party_queue

@@ -140,20 +140,24 @@ TEST_CASE("The controllers' guests follow the songs") {
 
 TEST_CASE("The guests' characters go to the slots that play their instruments") {
     using Slots = std::array<SlotPart, 4>;
-    using Placed = std::array<std::string, 4>;
+    using Placed = std::array<PlacedCharacter, 4>;
+    const PlacedCharacter g{"g", Part::kGuitar}, b{"b", Part::kBass}, d{"d", Part::kDrums}, k{"k", Part::kKeys},
+        v{"v", Part::kVocals}, none;
     const std::array<std::string, 5> all{"g", "b", "d", "k", "v"};
     const SlotPart guitar{true, Part::kGuitar}, bass{true, Part::kBass}, drums{true, Part::kDrums},
         keys{true, Part::kKeys}, vocals{true, Part::kVocals};
-    CHECK(PlaceCharacters(all, Slots{drums, guitar, vocals, bass}) == Placed{"d", "g", "v", "b"});
-    // the slots nobody has play what's left: guitar, bass, vocals, drums
-    CHECK(PlaceCharacters(all, Slots{}) == Placed{"g", "b", "v", "d"});
-    CHECK(PlaceCharacters(all, Slots{guitar}) == Placed{"g", "b", "v", "d"});
-    CHECK(PlaceCharacters(all, Slots{drums, {}, guitar}) == Placed{"d", "b", "g", "v"});
+    CHECK(PlaceCharacters(all, Slots{drums, guitar, vocals, bass}) == Placed{d, g, v, b});
+    // the slots nobody has play what's left
+    CHECK(PlaceCharacters(all, Slots{}) == Placed{g, b, v, d});
+    CHECK(PlaceCharacters(all, Slots{guitar}) == Placed{g, b, v, d});
+    CHECK(PlaceCharacters(all, Slots{drums, {}, guitar}) == Placed{d, b, g, v});
     // a phone's singer beside a guitar and a bass
-    CHECK(PlaceCharacters({"", "", "", "", "v"}, Slots{guitar, bass}) == Placed{"", "", "v", ""});
+    CHECK(PlaceCharacters({"", "", "", "", "v"}, Slots{guitar, bass}) == Placed{{{"", Part::kGuitar}, {"", Part::kBass}, v, none}});
     // and beside keys, which take the bass's place, or the guitar's
-    CHECK(PlaceCharacters(all, Slots{keys, guitar}) == Placed{"k", "g", "v", "d"});
-    CHECK(PlaceCharacters(all, Slots{keys, bass}) == Placed{"k", "b", "v", "d"});
+    CHECK(PlaceCharacters(all, Slots{keys, guitar}) == Placed{k, g, v, d});
+    CHECK(PlaceCharacters(all, Slots{keys, bass}) == Placed{k, b, v, d});
     // with two on an instrument, the first is the guest's
-    CHECK(PlaceCharacters(all, Slots{guitar, guitar, drums, vocals}) == Placed{"g", "", "d", "v"});
+    CHECK(PlaceCharacters(all, Slots{guitar, guitar, drums, vocals}) == Placed{{g, {"", Part::kGuitar}, d, v}});
+    // and with nobody else to place, the game has the other slots
+    CHECK(PlaceCharacters({"", "", "", "", "v"}, Slots{}) == Placed{v});
 }

@@ -108,23 +108,28 @@ void NotePadGuests(const Entry& entry, const std::array<BandMember, Remote::kPla
     }
 }
 
-std::array<std::string, 4> PlaceCharacters(std::array<std::string, 5> characters, const std::array<SlotPart, 4>& slots) {
+std::array<PlacedCharacter, 4> PlaceCharacters(std::array<std::string, 5> characters,
+                                               const std::array<SlotPart, 4>& slots) {
     std::vector<Part> left{Part::kGuitar, Part::kBass, Part::kVocals, Part::kDrums};
-    std::array<std::string, 4> placed;
+    std::array<PlacedCharacter, 4> placed;
+    const auto place = [&](size_t slot, Part part) {
+        placed[slot] = {std::exchange(characters[static_cast<size_t>(part)], {}), part};
+    };
     bool keys = false;
     for (size_t i = 0; i < slots.size(); i++) {
         if (!slots[i].part) continue;
         const Part part = *slots[i].part;
         // with two on an instrument, the first is the guest's
-        placed[i] = std::exchange(characters[static_cast<size_t>(part)], {});
+        place(i, part);
         std::erase(left, part);
         keys = keys || part == Part::kKeys;
     }
     // keys are played in place of the bass, or of the guitar beside a bass player
     if (keys && !std::erase(left, Part::kBass)) std::erase(left, Part::kGuitar);
+    std::erase_if(left, [&](Part part) { return characters[static_cast<size_t>(part)].empty(); });
     for (size_t i = 0; i < slots.size() && !left.empty(); i++) {
         if (slots[i].taken) continue;
-        placed[i] = std::exchange(characters[static_cast<size_t>(left.front())], {});
+        place(i, left.front());
         left.erase(left.begin());
     }
     return placed;
