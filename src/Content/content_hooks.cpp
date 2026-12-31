@@ -1,5 +1,7 @@
 #include "content_hooks.h"
 #include <chrono>
+#include <cstddef>
+#include <cstring>
 #include <future>
 #include <string>
 #include <string_view>
@@ -29,6 +31,9 @@
 extern "C" void __imp__XContentCreateCrossTitleEnumerator(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__XContentCrossTitleCreate(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__XboxContent__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__rex_sub_8283F340(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(IsCurrentTitleId);
+REX_EXTERN(IsAlternateTitleId);
 
 namespace {
 
@@ -88,6 +93,54 @@ extern "C" REX_FUNC(XContentCreateCrossTitleEnumerator) {
         n++;
     }
     if (n > 0) REXLOG_INFO("content: listed {} packages of type {}", n, type);
+}
+
+// XContentEnumerateCrossTitle(enumerator, XCONTENT_CROSS_TITLE_DATA* item, size,
+// DWORD* returned, overlapped): the next item of a cross-title list. It asks
+// XAM for each from a XAM task, a new thread for every item, and RB3 lists its
+// content again at the start and each time songs are added: nearly 3 s of that
+// for 1,700 packages. The items are in the SDK's enumerator already, so it's
+// answered at once, as the task (0x8283F238) answers it. RB3 always gives an
+// overlapped, and looks at it the next time it polls.
+extern "C" REX_FUNC(rex_sub_8283F340) {
+    using rex::X_HRESULT;
+    using rex::X_RESULT;
+    using rex::system::xam::XCONTENT_AGGREGATE_DATA;
+    using Enumerator = rex::system::XStaticEnumerator<XCONTENT_AGGREGATE_DATA>;
+    // XCONTENT_CROSS_TITLE_DATA: an XCONTENT_DATA, then the title it's for
+    constexpr uint32_t kItemSize = 312, kItemTitleId = 308;
+    constexpr uint32_t kNotDone = 0x0000065B;  // ERROR_FUNCTION_FAILED
+    const uint32_t handle = ctx.r3.u32, buffer = ctx.r4.u32, size = ctx.r5.u32;
+    const uint32_t returned = ctx.r6.u32, overlapped = ctx.r7.u32;
+    auto items = buffer && size == kItemSize && overlapped
+                     ? REX_KERNEL_OBJECTS()->LookupObject<Enumerator>(handle)
+                     : nullptr;
+    if (!items || items->item_size() != sizeof(XCONTENT_AGGREGATE_DATA) || items->items_per_enumerate() != 1) {
+        __imp__rex_sub_8283F340(ctx, base);
+        return;
+    }
+    XCONTENT_AGGREGATE_DATA item;
+    uint32_t count = 0;
+    bool found = false;
+    while (!found && items->WriteItems(0, reinterpret_cast<uint8_t*>(&item), &count) == X_ERROR_SUCCESS) {
+        // only titles the game says it reads, as the task has it
+        PPCContext call = ctx;
+        call.r3.u64 = item.title_id;
+        IsCurrentTitleId(call, base);
+        found = call.r3.u32 != 0;
+        if (found) break;
+        call.r3.u64 = item.title_id;
+        IsAlternateTitleId(call, base);
+        found = call.r3.u32 != 0;
+    }
+    if (found) {
+        std::memcpy(base + buffer, &item, kItemTitleId);
+        REX_STORE_U32(buffer + kItemTitleId, item.title_id);
+        if (returned) REX_STORE_U32(returned, 1);
+    }
+    REX_KERNEL_STATE()->CompleteOverlappedImmediateEx(overlapped, found ? X_ERROR_SUCCESS : kNotDone,
+                                                      found ? X_ERROR_SUCCESS : X_E_NO_MORE_FILES, found ? 1 : 0);
+    ctx.r3.u64 = X_ERROR_IO_PENDING;
 }
 
 namespace {

@@ -13,6 +13,9 @@
 #include <unordered_map>
 #include <fmt/format.h>
 #include <rex/filesystem.h>
+#include <rex/filesystem/device.h>
+#include <rex/filesystem/entry.h>
+#include <rex/filesystem/file.h>
 #include <rex/filesystem/vfs.h>
 #include <rex/logging.h>
 #include <rex/system/kernel_state.h>
@@ -23,6 +26,7 @@
 #include "clonehero_import.h"
 #include "content_import.h"
 #include "header_cache.h"
+#include "open_ahead.h"
 #include "stfs_device.h"
 
 namespace band3::content {
@@ -70,7 +74,39 @@ std::mutex g_mutex;
 rex::filesystem::VirtualFileSystem* g_vfs = nullptr;
 // band3's mounts: lower-cased root name -> device mount path
 std::map<std::string, std::string> g_mounts;
-int g_next_mount = 0;
+std::atomic<int> g_next_mount{0};
+
+// a package open as a device, which isn't registered yet
+using Device = std::unique_ptr<rex::filesystem::Device>;
+using rex::X_STATUS;
+
+// nullptr if the package can't be read
+Device OpenDevice(const std::filesystem::path& path) {
+    // the trailing separator keeps \Device\Band3Content\1\ from matching ...\10\ (the VFS
+    // takes the first device whose mount path is a prefix)
+    return OpenPackageDevice(fmt::format("\\Device\\Band3Content\\{}\\", ++g_next_mount), path);
+}
+
+// leaked, as the scan is: one may still be opening when the game quits
+OpenAhead<Device>& PackagesAhead() {
+    static auto* ahead = new OpenAhead<Device>([](const std::filesystem::path& path) {
+        Device device = OpenDevice(path);
+        if (!device) return device;
+        // The game reads the song list next. Reading it here has Windows keep
+        // it, so the game's own read doesn't wait for the drive.
+        constexpr size_t kMost = size_t{4} << 20;
+        auto* songs = device->ResolvePath("songs\\songs.dta");
+        rex::filesystem::File* file = nullptr;
+        if (songs && songs->Open(rex::filesystem::FileAccess::kGenericRead, &file) == X_STATUS_SUCCESS) {
+            std::vector<uint8_t> bytes(std::min(songs->size(), kMost));
+            size_t read = 0;
+            file->ReadSync(bytes, 0, &read);
+            file->Destroy();
+        }
+        return device;
+    });
+    return *ahead;
+}
 
 std::string Lower(std::string_view s) {
     std::string out(s);
@@ -304,19 +340,31 @@ void StopLiveContent() {
     clonehero::Stop();
     TheScan().cv.notify_all();
 }
+
+void OpenPackagesAhead(const std::vector<std::string>& file_names) {
+    for (const std::string& name : file_names) {
+        if (const Package* package = FindLivePackage(name)) PackagesAhead().Start(package->path);
+    }
+}
+
+void ForgetPackagesAhead() { PackagesAhead().Clear(); }
+
 bool MountLivePackage(const Package& package, std::string_view root_name) {
     // a package the SDK has open on this root goes first, as it does for CREATE_ALWAYS
-    REX_KERNEL_STATE()->content_manager()->CloseContent(root_name);
+    // (none once band3 is quitting, which the thread opening a package may outlive)
+    auto* kernel = REX_KERNEL_STATE();
+    if (!kernel) return false;
+    kernel->content_manager()->CloseContent(root_name);
+    // opened ahead, if it was; opened or waited for here, not with the lock held
+    auto ahead = PackagesAhead().Take(package.path);
+    Device device = ahead ? std::move(*ahead) : OpenDevice(package.path);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
-    // the trailing separator keeps \Device\Band3Content\1\ from matching ...\10\ (the VFS
-    // takes the first device whose mount path is a prefix)
-    const std::string mount = fmt::format("\\Device\\Band3Content\\{}\\", ++g_next_mount);
-    auto device = OpenPackageDevice(mount, package.path);
     if (!device) {
         REXLOG_WARN("content: can't read {}", rex::path_to_utf8(package.path));
         return false;
     }
+    const std::string mount = device->mount_path();
     const std::string link = std::string(root_name) + ":";
     g_vfs->UnregisterSymbolicLink(link);
     g_vfs->RegisterDevice(std::move(device));

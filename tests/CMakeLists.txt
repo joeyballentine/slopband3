@@ -118,6 +118,7 @@ add_executable(band3_tests
     loose_name_test.cpp
     milo_scene_paths_test.cpp
     package_scan_test.cpp
+    open_ahead_test.cpp
     stfs_reader_test.cpp
     save_import_test.cpp
     content_import_test.cpp
