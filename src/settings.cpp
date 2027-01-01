@@ -677,6 +677,22 @@ REXCVAR_DEFINE_STRING(party_hidden_items, band3::party::kDefaultList, "Band3/Gam
     "deluxe_settings. Set on the Party mode items screen in Settings > Game. Items the game "
     "doesn't have (Play a Show without Rock Band 3 Deluxe) are ignored");
 
+// Opt-in players (src/Hooks/opt_in.h)
+REXCVAR_DEFINE_BOOL(opt_in_players, false, "Band3/Game",
+    "Have players opt in to each Quickplay song instead of dropping out. Press any button while "
+    "parts are being chosen to play the song. Anyone who doesn't sits it out, and the song starts "
+    "without them. With All Instruments Mode on, sing or tap the microphone to have vocals. Press "
+    "Start to join during a song, which doesn't pause it");
+
+REXCVAR_DEFINE_INT32(opt_in_seconds, 10, "Band3/Game",
+    "Set how long opt_in_players waits for others once someone has opted in, in seconds")
+    .range(3, 60);
+
+REXCVAR_DEFINE_INT32(opt_in_mic_level, -35, "Band3/Game",
+    "Set how loud singing must be to opt in to vocals with opt_in_players, in dBFS. Raise it if "
+    "music in the room opts in by itself. A tap must be 20 dB louder")
+    .range(-60, -20);
+
 REXCVAR_DEFINE_STRING(left_out_controllers, "", "Band3/Controllers",
     "Leave these controllers out of the band, as if they weren't connected, so the others take "
     "the players. Takes name|guid, separated by ';'. Set by pressing X in Test Controllers. Use "

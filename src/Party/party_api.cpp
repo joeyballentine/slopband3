@@ -470,6 +470,11 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         game_.ambient = on;
         return {};
     }
+    if (what == "opt_in") {
+        game_.opt_in = args.Bool("on");
+        control_.SetOptIn(game_.opt_in);
+        return {};
+    }
     if (what == "announce") {
         const std::string text = Queue::CleanName(args.Text("text"), 160);
         if (text.empty()) return "Enter a message first";
@@ -865,7 +870,8 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
 
     if (caller.host) {
         out += std::string(",\"queue_screen\":") + Bool(Showing(now, false) == ScreenKind::kBoard) + ",\"between_songs\":" + Bool(BetweenSongs()) +
-               ",\"locked\":" + Bool(Lock(now).lock) + ",\"ambient\":" + Bool(game_.ambient);
+               ",\"locked\":" + Bool(Lock(now).lock) + ",\"ambient\":" + Bool(game_.ambient) +
+               ",\"opt_in\":" + Bool(game_.opt_in);
         out += std::string(",\"settings\":{\"lock\":") + Bool(settings_.lock.lock) +
                ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                ",\"players_pause\":" + Bool(settings_.lock.players_pause) +

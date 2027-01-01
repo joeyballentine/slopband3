@@ -43,6 +43,9 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `party_mode`<br>Party mode | `false` | `true`, `false` | Hide the menu items in party_hidden_items, so guests with instruments can't open them (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu). While PC Menu is hidden, the controller shortcut for the pause menu is off too; press Escape to open it. Main menu buttons change at once, the Start menu's the next time it opens |
 | `party_hidden_items`<br>Party mode items | `career;training;play_a_show;music_store;options;quit;pc_menu` | text | Choose the menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, restart_song, deluxe_settings. Set on the Party mode items screen in Settings &gt; Game. Items the game doesn't have (Play a Show without Rock Band 3 Deluxe) are ignored |
+| `opt_in_players`<br>Opt-in players | `false` | `true`, `false` | Have players opt in to each Quickplay song instead of dropping out. Press any button while parts are being chosen to play the song. Anyone who doesn't sits it out, and the song starts without them. With All Instruments Mode on, sing or tap the microphone to have vocals. Press Start to join during a song, which doesn't pause it |
+| `opt_in_seconds`<br>Time to opt in | `10` | `3` to `60` (s) | Set how long opt_in_players waits for others once someone has opted in, in seconds |
+| `opt_in_mic_level`<br>Microphone level | `-35` | `-60` to `-20` (dB) | Set how loud singing must be to opt in to vocals with opt_in_players, in dBFS. Raise it if music in the room opts in by itself. A tap must be 20 dB louder |
 
 ## Gameplay
 

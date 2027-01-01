@@ -282,6 +282,7 @@ constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
 constexpr Condition kWithHttp{"http_enabled", "true"};
+constexpr Condition kWithOptIn{"opt_in_players", "true"};
 constexpr Condition kWithPartyQueue{"party_queue", "true"};
 constexpr Condition kWithLastfm{"lastfm_enabled", "true"};
 constexpr Condition kWithListenBrainz{"listenbrainz_enabled", "true"};
@@ -372,6 +373,20 @@ constexpr Setting kSettings[] = {
     // set by the Party mode items screen, under the switch
     {.cvar = "party_hidden_items", .category = kGame, .section = "Party mode",
      .label = "Party mode items", .widget = kNone},
+    {.cvar = "opt_in_players", .category = kGame, .section = "Party mode",
+     .label = "Opt-in players", .widget = kCheckbox,
+     .about = "Press any button while parts are being chosen to play the next song. Anyone who "
+              "doesn't sits it out, and the song starts without them. With All Instruments Mode "
+              "on, sing or tap the microphone to have vocals."},
+    {.cvar = "opt_in_seconds", .category = kGame, .section = "Party mode",
+     .label = "Time to opt in", .widget = kIntStepper, .range = Range{3, 60, 1}, .unit = "s",
+     .shown_when = kWithOptIn,
+     .about = "Set how long the song waits for others once someone has opted in."},
+    {.cvar = "opt_in_mic_level", .category = kGame, .section = "Party mode",
+     .label = "Microphone level", .widget = kIntSlider, .range = Range{-60, -20, 5}, .unit = "dB",
+     .shown_when = kWithOptIn,
+     .about = "Set how loud singing must be to opt in to vocals. Raise it if music in the room "
+              "opts in by itself, or lower it if singing doesn't."},
 
     // Gameplay
     {.cvar = "song_speed", .category = kGameplay, .section = "Speed", .label = "Song speed",

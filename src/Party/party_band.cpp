@@ -16,6 +16,7 @@
 #include "band_picks.h"
 #include "src/Game/Script.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/opt_in.h"
 #include "src/notices.h"
 
 // Joining a song under way is the game's own: Start opens the player's
@@ -118,6 +119,10 @@ Shared& State() {
 std::atomic<bool> g_on{false}, g_no_fail{false}, g_keep_playing{false}, g_queue_screen{false},
     g_hide_song_list{false};
 std::atomic<uint32_t> g_leaving{0};  // a bit for each pad asked to leave
+std::atomic<uint32_t> g_sitting_out{0};
+
+// who's in the band is followed
+bool Following() { return g_on.load(std::memory_order_relaxed) || opt_in::On(); }
 
 // the band's four slots, as their views update; they live as long as the game
 // (game thread)
@@ -163,9 +168,10 @@ uint32_t SlotOf(const PPCContext& ctx, uint8_t* base, uint32_t user) {
     return 0;
 }
 
-void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, int members) {
+void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, int members, bool quietly) {
     const std::string who = "Player " + std::to_string(pad + 1);
     if (members <= 1) {
+        if (quietly) return;
         Say(who + " is the only one in the band", "Have someone else join first");
         return;
     }
@@ -178,7 +184,7 @@ void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, in
     PPCContext call = CallContext(ctx);
     call.r3.u64 = slot;
     OvershellSlot__RemoveUser(call, base);
-    Say(who + " dropped out", "Press Start to rejoin");
+    if (!quietly) Say(who + " dropped out", "Press Start to rejoin");
 }
 
 // the choices made for each player from what they signed up for (game thread)
@@ -388,7 +394,7 @@ std::array<BandMember, kPads> Band() {
 }
 
 BandPlace PlaceOf(uint32_t pad) {
-    if (pad >= kPads || !g_on.load(std::memory_order_relaxed)) return {};
+    if (pad >= kPads || !Following()) return {};
     std::lock_guard lock(State().mutex);
     return State().band[pad].place;
 }
@@ -416,6 +422,10 @@ void RequestLeave(int pad) {
     if (pad >= 0 && pad < static_cast<int>(kPads)) g_leaving.fetch_or(1u << pad);
 }
 
+void RequestSitOut(int pad) {
+    if (pad >= 0 && pad < static_cast<int>(kPads)) g_sitting_out.fetch_or(1u << pad);
+}
+
 void OnSlotUpdateView(uint32_t slot) {
     if (!slot || std::ranges::find(g_slots, slot) != g_slots.end()) return;
     const auto free = std::ranges::find(g_slots, 0u);
@@ -424,9 +434,10 @@ void OnSlotUpdateView(uint32_t slot) {
 
 void RunBandFrame(PPCContext& ctx, uint8_t* base) {
     HideSongList(ctx, base);
-    const uint32_t leaving = g_leaving.exchange(0);
+    const uint32_t sitting_out = g_sitting_out.exchange(0);
+    const uint32_t leaving = g_leaving.exchange(0) | sitting_out;
     std::array<BandMember, kPads> band{};
-    const uint32_t mgr = g_on.load(std::memory_order_relaxed) ? REX_LOAD_U32(kTheBandUserMgr) : 0;
+    const uint32_t mgr = Following() ? REX_LOAD_U32(kTheBandUserMgr) : 0;
     if (mgr) {
         const auto users = Users(ctx, base, mgr);
         std::array<uint32_t, kPads> of_pad{};
@@ -453,6 +464,7 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
             band[pad].track = static_cast<int>(REX_LOAD_U32(user + kBandUser_TrackType));
             band[pad].picked = state == kState_ChoosePartWait || state == kState_ChooseDiff ||
                                state == kState_ChooseDiffConfirm || Ready(state);
+            band[pad].ready = Ready(state);
         }
         // Someone in the band this can't place (an online player, or a game
         // laid out some other way): don't take anyone for a newcomer, whose
@@ -467,7 +479,7 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
         }
         for (uint32_t pad = 0; pad < kPads; pad++) {
             if (!(leaving & (1u << pad)) || !of_pad[pad]) continue;
-            Leave(ctx, base, of_pad[pad], pad, members--);
+            Leave(ctx, base, of_pad[pad], pad, members--, sitting_out & (1u << pad));
             of_pad[pad] = 0;
         }
         Choose(ctx, base, of_pad);
@@ -482,7 +494,8 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
 // paused, given on every change to a panel
 extern "C" REX_FUNC(Game__OvershellSetPaused) {
     using namespace band3::party_queue;
-    if ((ctx.r4.u32 & 0xFF) && g_keep_playing.load(std::memory_order_relaxed) && OnlyNewcomersChoosing(ctx, base)) {
+    if ((ctx.r4.u32 & 0xFF) && (g_keep_playing.load(std::memory_order_relaxed) || band3::opt_in::On()) &&
+        OnlyNewcomersChoosing(ctx, base)) {
         ctx.r4.u64 = 0;
     }
     __imp__Game__OvershellSetPaused(ctx, base);

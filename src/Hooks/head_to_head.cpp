@@ -31,6 +31,7 @@
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Hooks/opt_in.h"
 #include "src/Party/party_band.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
@@ -681,6 +682,8 @@ extern "C" REX_FUNC(OvershellSlot__SelectPartImpl) {
 // the same moment, before either was held to the other's), stays at Ready.
 extern "C" REX_FUNC(OvershellPanel__ResolveReadyToPlayStates) {
     if (band3::head_to_head::Active() && !BandReady(ctx, base)) return;
+    // opt-in players: others may still join; opt_in.cpp has it look again
+    if (band3::opt_in::Holding()) return;
     __imp__OvershellPanel__ResolveReadyToPlayStates(ctx, base);
 }
 

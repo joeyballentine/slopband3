@@ -318,6 +318,28 @@ xinput`, and both score in game.
   `right_stick_deadzone_percentage`) at 0: these instruments send their keys and frets in the
   stick values.
 
+## Opt-in players
+
+For people taking turns: with `opt_in_players` (**Opt-in players**, Settings > Game > Party mode, off by
+default), each Quickplay song is played by whoever answers for it, and nobody has to drop out. The party
+queue's [host page](integrations.md#party-queue) has a switch for it too.
+
+- **Before a song**, while parts are being chosen, press any button to play, whether you were in the band
+  or not. Then choose a part and difficulty as usual.
+- **The first to press starts a countdown**, 10 seconds unless changed (**Time to opt in**). Anyone who
+  hasn't pressed anything by its end sits the song out, and the song starts once the others are ready.
+  It starts sooner if every connected instrument is ready. With nobody in, it waits.
+- **Someone who opts in and walks away** is out after the same time without a button.
+- **During a song**, press Start to join. The song goes on while you choose.
+- **Vocals in All Instruments Mode** are on a song only if someone sings or taps the microphone first.
+  Singing counts while parts are being chosen, a tap on the song list as well. If music in the room sets it off,
+  raise **Microphone level**; if singing doesn't, lower it. It needs `usb_mics`. A phone that's singing and a
+  party queue sign-up for vocals count without it. Vocals can't join during a song this way.
+- A party queue guest signed up for an instrument that's in the band is in without pressing anything. For
+  one that isn't, press any button on it.
+- The game needs a player with a controller, so someone has to play an instrument for a song to start.
+- A setlist keeps the players it started with.
+
 ## Sharing a part (experimental)
 
 With `duplicate_parts` (**Players can share a part**, Settings > Gameplay, on by default), more than one

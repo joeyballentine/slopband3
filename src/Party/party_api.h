@@ -79,6 +79,7 @@ struct GameView {
     std::vector<std::string> venues;  // the choices
     std::string url;  // where a phone opens the guests' page; empty when none can
     bool ambient = false;  // src/Ambient/ambient.h's
+    bool opt_in = false;   // src/Hooks/opt_in.h's
 };
 
 class Party {
@@ -101,6 +102,8 @@ public:
         virtual bool SetVenue(const std::string& venue) = 0;
         // ambient mode; false when it can't come on here
         virtual bool SetAmbient(bool on) = 0;
+        // opt-in players, which is a setting of band3's
+        virtual void SetOptIn(bool on) = 0;
         // 128 random bits as hex
         virtual std::string NewToken() = 0;
         // a banner on the game's screen

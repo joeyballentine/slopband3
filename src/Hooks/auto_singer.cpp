@@ -6,10 +6,12 @@
 #include <chrono>
 #include <string>
 #include "generated/band3_init.h"
+#include "src/Game/Modifiers.h"
 #include "src/Game/Script.h"
 #include "src/Game/guest_layout.h"
 #include "src/Hooks/auto_singer_model.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/opt_in.h"
 #include "src/Net/phone_mic_server.h"
 #include "src/Party/party_queue.h"
 #include "src/Test/game_state.h"
@@ -88,6 +90,8 @@ bool NobodySings(const PPCContext& ctx, uint8_t* base) {
 
 void SetSignUp(std::optional<int> difficulty) { g_sign_up = difficulty.value_or(kNoSignUp); }
 
+bool Wanted() { return g_sign_up != kNoSignUp || phone_mics::Singing(); }
+
 void RunFrame(PPCContext& ctx, uint8_t* base) {
     using Clock = std::chrono::steady_clock;
     constexpr auto kEvery = std::chrono::milliseconds(250);
@@ -101,7 +105,7 @@ void RunFrame(PPCContext& ctx, uint8_t* base) {
 
     const int sign_up = g_sign_up;
     g_difficulty = sign_up == kNoSignUp ? party_queue::kNoDifficulty : sign_up;
-    const bool want = (sign_up != kNoSignUp || phone_mics::Singing()) && NobodySings(ctx, base);
+    const bool want = Wanted() && NobodySings(ctx, base);
     if (want) wanted_at = now;
     // only as it changes, so that the mode's own switch in the menus still works
     if (want == wanted || (!want && now - wanted_at < kKeepFor)) return;
@@ -163,7 +167,15 @@ extern "C" REX_FUNC(GameConfig__AssignTracks) {
     using band3::test::AutoSinger;
     g_added = g_harmonies = false;
     g_assigning = true;
+    // with opt-in players, the mode stays on without its singer while nobody's
+    // at a microphone
+    const bool without = band3::opt_in::SingerSitsOut() && !Wanted() &&
+                         band3::modifiers::SetActive(ctx, base, "mod_auto_vocals", false);
     __imp__GameConfig__AssignTracks(ctx, base);
+    if (without) {
+        band3::modifiers::SetActive(ctx, base, "mod_auto_vocals", true);
+        REXLOG_INFO("Vocals: nobody opted in, so the song goes without");
+    }
     g_assigning = false;
     band3::test::GameState::Get().SetAutoSinger(!g_added      ? AutoSinger::kNone
                                                 : g_harmonies ? AutoSinger::kHarmonies

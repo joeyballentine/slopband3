@@ -11,6 +11,7 @@
 #include <optional>
 #include "generated/band3_init.h"
 #include "src/Ambient/ambient.h"
+#include "src/Hooks/opt_in.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -121,6 +122,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
         }
     }
     band3::ambient::OnPadRead(user, read);
+    band3::opt_in::OnPadRead(user, read);
     band3::party_queue::OnPadRead(user, read, base);
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);

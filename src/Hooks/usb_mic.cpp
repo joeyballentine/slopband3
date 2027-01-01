@@ -18,6 +18,7 @@
 #include "src/Audio/usb_mic.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Game/Symbol.h"
+#include "src/Hooks/opt_in.h"
 #include "src/Net/phone_mic_server.h"
 
 // Replaces the thread RB3 runs for each mic slot while usb_mics is on (see
@@ -163,6 +164,7 @@ Fed Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
             fed.sound = std::any_of(pcm.begin(), pcm.begin() + length,
                                     [](uint8_t b) { return b != 0; });
         }
+        band3::opt_in::HearMic(slot, std::span(pcm).first(length));
         ApplyGain(std::span(pcm).first(length), ratio);
         NoteMicHealthFed(slot, std::span(pcm).first(length));
         MonitorUsbMic(slot, std::span(pcm).first(length));

@@ -25,6 +25,7 @@
 #include "src/Game/Script.h"
 #include "src/Hooks/auto_singer.h"
 #include "src/Hooks/hidden_characters.h"
+#include "src/Hooks/opt_in.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
 #include "src/Lights/hotspot.h"
@@ -81,6 +82,7 @@ public:
         return true;
     }
     bool SetAmbient(bool on) override { return ambient::SetOn(on); }
+    void SetOptIn(bool on) override;
     std::string NewToken() override {
         static constexpr char kHex[] = "0123456789abcdef";
         std::random_device random;
@@ -246,6 +248,15 @@ void GameControl::Alert(const net::web_push::Subscription& to, const std::string
     }).detach();
 }
 
+void GameControl::SetOptIn(bool on) {
+    rex::cvar::SetFlagByName("opt_in_players", on ? "true" : "false");
+    const fs::path& file = Rt().config_path;
+    if (file.empty()) return;
+    const launcher::ConfigEdit edits[] = {{"opt_in_players", launcher::ConfigValue(on)}};
+    const auto saved = launcher::SaveConfigFile(file, edits);
+    if (!saved.ok) REXLOG_WARN("Party queue: couldn't save opt-in players: {}", saved.error);
+}
+
 void Load(Runtime& rt) {
     std::error_code ec;
     const fs::path path = FilePath();
@@ -329,6 +340,7 @@ GameView View(const std::string& url) {
     for (const auto& venue : ha::kVenueOptions) view.venues.emplace_back(venue.label);
     view.url = url;
     view.ambient = ambient::On();
+    view.opt_in = opt_in::On();
     return view;
 }
 

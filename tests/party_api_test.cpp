@@ -26,6 +26,8 @@ struct Pretend : Party::Control, Autopilot::Game {
     bool SetVenue(const std::string& v) override { return v == "Arena"; }
     bool ambient = false, booted = true;
     bool SetAmbient(bool on) override { return booted && (ambient = on, true); }
+    bool opt_in = false;
+    void SetOptIn(bool on) override { opt_in = on; }
     std::string NewToken() override { return "token" + std::to_string(++tokens); }
     std::vector<std::string> alerts;
     void Alert(const net::web_push::Subscription& to, const std::string& a, const std::string& b) override {
@@ -160,6 +162,8 @@ TEST_CASE("Only the host does the host's things") {
     CHECK(r.game.ambient);
     CHECK_FALSE(r.Host("ambient", ",\"on\":false")["state"]["ambient"].Bool());
     CHECK_FALSE(r.game.ambient);
+    CHECK(r.Host("opt_in", ",\"on\":true")["state"]["opt_in"].Bool());
+    CHECK(r.game.opt_in);
     r.game.booted = false;
     CHECK_FALSE(r.Host("ambient", ",\"on\":true")["ok"].Bool());
     // a new PIN signs them out

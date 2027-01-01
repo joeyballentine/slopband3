@@ -38,6 +38,9 @@ inline const char* FallbackName(const char* token) {
 
 // whether the modifier is on; false for one the game doesn't have
 bool Active(PPCContext& ctx, uint8_t* base, const char* name);
+// turns it on or off without anything that follows from that in the menus;
+// whether it was on
+bool SetActive(PPCContext& ctx, uint8_t* base, const char* name, bool on);
 
 // the Symbol for `name` (its interned string's guest address), made once
 uint32_t Intern(PPCContext& ctx, uint8_t* base, const char* name);

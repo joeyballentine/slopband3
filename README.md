@@ -33,6 +33,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Picking Harmony for a song without harmonies sings its lead vocals instead of refusing the
   part, and Harmony stays your pick for the next song that has them
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
+- [Opt-in players](docs/instruments.md#opt-in-players): press a button to play the next song, for
+  people taking turns
 - Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
 - Clone Hero and YARG songs (`song.ini` folders and `.sng` files) in the same folders, converted

@@ -386,6 +386,10 @@ opens the player's own menu instead, which has **Drop Out**. The host page lists
 a button to join or drop each, which also takes out one whose controller has died. The last player
 can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
 
+**Opt-in players** on the host page has each song played by whoever presses a button for it, so people
+can swap without dropping out ([details](instruments.md#opt-in-players)). While parts are being chosen it lets
+players join even with **Let players join and drop out** off.
+
 **Turning things off.** The host page's Settings tab has a switch for each of these. The one for
 singing also works during a song. All are kept for the next party:
 

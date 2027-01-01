@@ -20,11 +20,14 @@ struct BandMember {
     int controller = -1;  // ControllerType: 0 drums, 1 guitar, 2 mic, 3 keys, 4 pro guitar
     int track = -1;       // TrackType, once they've a part
     bool picked = false;  // they've chosen it for this song, the last song's until then
+    bool ready = false;   // done choosing, with a difficulty too
     int slot = -1;        // where their panel is, 0-3 from the left, once joined
     int panel_top = 0;    // how far down a 720 high screen it starts, while it's open
 };
 
-// from party.cpp. All off while the party queue is.
+// from party.cpp. All off while the party queue is. Opt-in players
+// (src/Hooks/opt_in.h) has the band followed without it too, and joining never
+// pauses a song.
 struct BandRules {
     bool on = false;
     bool no_fail = false;
@@ -56,7 +59,7 @@ std::array<BandMember, Remote::kPlayers> Band();
 std::array<bool, Remote::kPlayers> PressingPads();
 // the queue screen covers the menus: the mouse and keyboard leave them alone
 bool QueueScreenUp();
-// the party queue is on, and this controller isn't in the band: its Start joins
+// the band is followed (BandRules), and this controller isn't in the band: its Start joins
 // rather than pauses
 bool OutOfBand(uint32_t pad);
 bool NoFail();
@@ -65,6 +68,8 @@ bool Locked();  // party_input.cpp's
 // takes a player out of the band on the game's next frame, song or not. The
 // last one stays: the menus need someone.
 void RequestLeave(int pad);
+// the same, for one sitting out the next song: nothing's said about it
+void RequestSitOut(int pad);
 
 // the hooks' side (game thread)
 void RunBandFrame(PPCContext& ctx, uint8_t* base);

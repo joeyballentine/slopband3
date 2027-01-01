@@ -66,6 +66,7 @@ public:
     void SetMuted(bool muted) override { muted_ = muted; }
     bool SetVenue(const std::string& venue) override { return venue_ = venue, true; }
     bool SetAmbient(bool on) override { return ambient_ = on, true; }
+    void SetOptIn(bool on) override { opt_in_ = on; }
     std::string NewToken() override {
         std::random_device random;
         return std::to_string(random()) + std::to_string(random()) + std::to_string(random());
@@ -119,6 +120,7 @@ public:
         v.venues = {"Random", "Small clubs", "Arenas", "Festivals"};
         v.url = url;
         v.ambient = ambient_;
+        v.opt_in = opt_in_;
         return v;
     }
 
@@ -134,7 +136,7 @@ private:
     std::string screen_ = "song_select_screen";
     double in_screen_ = 0, position_ = 0;
     const SongRow* highlighted_ = nullptr;
-    bool paused_ = false, muted_ = false, ambient_ = false;
+    bool paused_ = false, muted_ = false, ambient_ = false, opt_in_ = false;
     int volume_ = 100;
     std::string venue_ = "Random";
 };

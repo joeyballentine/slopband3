@@ -161,6 +161,7 @@ add_executable(band3_tests
     menu_lock_test.cpp
     auto_singer_test.cpp
     ambient_test.cpp
+    opt_in_test.cpp
     autopilot_test.cpp
     party_api_test.cpp
     web_push_test.cpp
@@ -286,6 +287,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Party/party_queue.cpp
     ${BAND3_ROOT}/src/Party/menu_lock.cpp
+    ${BAND3_ROOT}/src/Party/opt_in_model.cpp
     ${BAND3_ROOT}/src/Party/autopilot.cpp
     ${BAND3_ROOT}/src/Party/band_picks.cpp
     ${BAND3_ROOT}/src/Net/web_push.cpp

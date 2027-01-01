@@ -33,10 +33,13 @@ uint32_t Intern(PPCContext& ctx, uint8_t* base, const char* name) {
     return symbol;
 }
 
-bool Active(PPCContext& ctx, uint8_t* base, const char* name) {
+namespace {
+
+// the Modifier's guest address; 0 for one the game doesn't have
+uint32_t Find(PPCContext& ctx, uint8_t* base, const char* name) {
     const uint32_t mgr = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, kTheModifierMgrPtr);
     const uint32_t symbol = Intern(ctx, base, name);
-    if (!mgr || !symbol) return false;
+    if (!mgr || !symbol) return 0;
 
     // ModifierMgr::GetModifier(ModifierMgr*, Symbol, bool fail), not failing
     PPCContext call{};
@@ -46,9 +49,24 @@ bool Active(PPCContext& ctx, uint8_t* base, const char* name) {
     call.r4.u64 = symbol;
     call.r5.u64 = 0;
     ModifierMgr__GetModifier(call, base);
-    const uint32_t modifier = call.r3.u32;
+    return call.r3.u32;
+}
+
+}
+
+bool Active(PPCContext& ctx, uint8_t* base, const char* name) {
+    const uint32_t modifier = Find(ctx, base, name);
     return modifier &&
            *rex::memory::GuestPtr<uint8_t*>(base, modifier + kModifier_Enabled) != 0;
+}
+
+bool SetActive(PPCContext& ctx, uint8_t* base, const char* name, bool on) {
+    const uint32_t modifier = Find(ctx, base, name);
+    if (!modifier) return false;
+    uint8_t* enabled = rex::memory::GuestPtr<uint8_t*>(base, modifier + kModifier_Enabled);
+    const bool was = *enabled != 0;
+    *enabled = on ? 1 : 0;
+    return was;
 }
 
 }

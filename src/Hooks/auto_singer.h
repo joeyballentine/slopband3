@@ -14,6 +14,9 @@ namespace band3::auto_singer {
 // (kNoDifficulty when it isn't said); none when it hasn't. Any thread.
 void SetSignUp(std::optional<int> difficulty);
 
+// someone's to sing without a controller: that sign-up, or a phone. Any thread.
+bool Wanted();
+
 // game thread
 void RunFrame(PPCContext& ctx, uint8_t* base);
 

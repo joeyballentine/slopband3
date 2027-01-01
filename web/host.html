@@ -127,6 +127,8 @@
           <span class="muted">While songs are queued, players can only play, choose their part and open their own menu.</span></span></label>
         <label class="switch"><input type="checkbox" data-set="no_fail"><span><b>No Fail</b>
           <span class="muted">Play every song to the end</span></span></label>
+        <label class="switch"><input id="opt-in" type="checkbox"><span><b>Opt-in players</b>
+          <span class="muted">Press a button before each song to play it. Anyone who doesn't sits it out.</span></span></label>
       </div>
     </section>
     <div>
@@ -268,6 +270,7 @@ $("queue-screen").onclick = () => act("host_queue_screen", {on: !state.queue_scr
 $("ambient").onclick = () => act("host_ambient", {on: !state.ambient});
 $("pause").onclick = () => act(state.game.paused ? "host_resume" : "host_pause");
 $("mute").onclick = () => act("host_mute", {on: !state.settings.muted});
+$("opt-in").onchange = () => act("host_opt_in", {on: $("opt-in").checked});
 $("lock").onchange = () => act("host_set", {lock: $("lock").checked});
 let sliding = 0;
 $("volume").oninput = () => {
@@ -313,6 +316,7 @@ function drawGame() {
   $("ambient").disabled = g.in_song || p.busy;
   $("mute").textContent = s.muted ? "Unmute" : "Mute";
   if (!sliding && document.activeElement !== $("volume")) $("volume").value = s.volume;
+  $("opt-in").checked = state.opt_in;
   $("lock").checked = s.lock;
   $("screen").textContent = "Now: " + where(g).toLowerCase() + (g.screen ? " (" + g.screen + ")" : "") + ". " +
       (state.locked ? "The menus are locked." : "The menus are unlocked.");
