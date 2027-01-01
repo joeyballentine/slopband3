@@ -17,4 +17,9 @@ void SetSignUp(std::optional<int> difficulty);
 // game thread
 void RunFrame(PPCContext& ctx, uint8_t* base);
 
+// The results screen has come up (NextSongPanel::Poll, in head_to_head.cpp): it
+// gets the singer's score and accuracy, if the song had one and anybody sang.
+// Game thread.
+void ShowResult(PPCContext& ctx, uint8_t* base);
+
 }

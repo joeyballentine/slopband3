@@ -4,8 +4,12 @@
 #include <rex/types.h>
 #include <atomic>
 #include <chrono>
+#include <string>
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
+#include "src/Game/guest_layout.h"
+#include "src/Hooks/auto_singer_model.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Net/phone_mic_server.h"
 #include "src/Party/party_queue.h"
 #include "src/Test/game_state.h"
@@ -13,8 +17,14 @@
 // GameConfig::AssignTracks adds the singer to a song's tracks when the modifier
 // is on, the song has vocals and no player sings, always on Medium. Offsets are
 // TU5's, from rb3-xenon (game/BandUser.h).
+//
+// The singer is a VocalPlayer like any other, so the game scores what they sing,
+// but it keeps them quarantined: out of the band's score, and with no slot, off
+// the results screen, which shows the four slots' players. ShowResult adds them.
 
 REX_EXTERN(BandUserMgr__GetUserFromSlot);
+REX_EXTERN(Performer__GetScore);
+REX_EXTERN(VocalPlayer__GetNotesHitFraction);
 extern "C" void __imp__GameConfig__AssignTracks(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__PlayerTrackConfigList__SetAutoVocals(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__PlayerTrackConfigList__SetUseVocalHarmony(PPCContext& ctx, uint8_t* base);
@@ -38,7 +48,16 @@ std::atomic<int> g_sign_up{kNoSignUp};
 
 // game thread
 int g_difficulty = party_queue::kNoDifficulty;
-bool g_assigning = false, g_added = false, g_harmonies = false;  // in AssignTracks
+bool g_assigning = false, g_harmonies = false;  // in AssignTracks
+bool g_added = false;         // the song has the singer, until the next one's AssignTracks
+bool g_label_made = false;    // the results screen may have the singer's label
+
+// The label with the singer's result, in the results panel's units (Deluxe puts
+// its next song's difficulty icons at x 220 to 380, z 149 and 200, in the same
+// group): the top right, above those.
+constexpr const char* kResultLabel = "band3_singer.lbl";
+constexpr const char* kResultPos = "300 0 232";
+constexpr int kAlignMiddleCenter = 0x22;  // RndText::Alignment
 
 // the band has players, and none is there to sing
 bool NobodySings(const PPCContext& ctx, uint8_t* base) {
@@ -95,6 +114,46 @@ void RunFrame(PPCContext& ctx, uint8_t* base) {
           " {modifier_mgr toggle_modifier_enabled mod_auto_vocals} {overshell update_all}}"
           " {set $band3_added_singer FALSE}}");
     REXLOG_INFO("Vocals: {}", want ? "a singer without a controller joins the band" : "the singer without a controller leaves");
+}
+
+void ShowResult(PPCContext& ctx, uint8_t* base) {
+    std::string text;
+    if (g_added) {
+        guest::ForEachBandPlayer(base, [&](uint32_t player) {
+            const uint32_t user = REX_LOAD_U32(player + guest::kPlayerUser);
+            if (!user || REX_LOAD_U32(user + guest::kBandUserTrackType) != guest::kTrackVocals) return;
+            PPCContext call{};
+            call.r1.u64 = ctx.r1.u32 - 0x400;
+            call.r13 = ctx.r13;
+            call.r3.u64 = player;
+            Performer__GetScore(call, base);
+            const int score = call.r3.s32;
+            // VocalPlayer::GetNotesHitFraction(bool* = null) -> float
+            call = PPCContext{};
+            call.r1.u64 = ctx.r1.u32 - 0x400;
+            call.r13 = ctx.r13;
+            call.r3.u64 = player;
+            VocalPlayer__GetNotesHitFraction(call, base);
+            text = ResultText(score, call.f1.f64);
+        });
+        REXLOG_INFO("Vocals: the singer without a controller: {}", text.empty() ? "nothing sung" : text);
+    }
+    const std::string l = kResultLabel;
+    if (text.empty()) {
+        // the panel can stay loaded from one song of a setlist to the next
+        if (g_label_made) {
+            RunScriptInMainDir(ctx, base, "{with coop_endgame_panel {if {exists " + l + "} {" + l + " set_showing 0}}}");
+        }
+        return;
+    }
+    g_label_made = true;
+    RunScriptInMainDir(ctx, base,
+        "{with coop_endgame_panel {if {! {exists " + l + "}} {new BandLabel " + l + "} {" + l +
+        " set resource_name \"pentatonic_outline\"} {" + l + " set width 400} {" + l + " set height 40} {" + l +
+        " set text_size 24} {" + l + " set alignment " + std::to_string(kAlignMiddleCenter) + "} {" + l +
+        " set_local_scale 1 1 1} {" + l + " set_local_pos " + kResultPos + "} {universal.grp add_object " + l +
+        "}} {" + l + " set_showing 1} {" + l + " set_token_fmt " + std::string(head_to_head::kTextToken) + " \"" +
+        text + "\"}}");
 }
 
 }  // namespace band3::auto_singer

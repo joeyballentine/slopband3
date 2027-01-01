@@ -19,6 +19,10 @@ enum class Kind { kNone, kDuel, kTug };
 inline constexpr std::string_view kDuelMode = "h2h_duel";
 inline constexpr std::string_view kTugMode = "h2h_tow";
 
+// the locale token whose text is its one argument, for labels band3 writes
+// (Locale::Localize's fallback, FallbackName)
+inline constexpr std::string_view kTextToken = "band3_h2h_text";
+
 // which head-to-head mode a game mode's name is
 constexpr Kind KindOfMode(std::string_view mode) {
     if (mode == kDuelMode) return Kind::kDuel;

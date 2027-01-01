@@ -24,6 +24,7 @@
 #include "src/Game/guest_layout.h"
 #include "src/Game/main_hub_anim.h"
 #include "src/Game/party_mode.h"
+#include "src/Hooks/auto_singer.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/harmony_fallback.h"
 #include "src/Hooks/head_to_head.h"
@@ -67,9 +68,8 @@ constexpr uint32_t kGameModeMode = 28;
 // MainHubPanel::MainHubState
 constexpr uint32_t kMainHubState_PlayNow = 2;
 
-// the locale token whose text is its one argument, for labels band3 writes
-// (Locale::Localize's fallback, FallbackName)
-constexpr std::string_view kTextToken = "band3_h2h_text";
+// kTextToken's text (head_to_head.h)
+using band3::head_to_head::kTextToken;
 constexpr const char* kTextFormat = "%s";
 // and one whose text is its two arguments on two lines
 constexpr std::string_view kLinesToken = "band3_h2h_lines";
@@ -741,6 +741,8 @@ bool g_readouts_made = false;
 // the results screen has had its winner line; on two lines, its label sized
 bool g_results_shown = false;
 bool g_results_sized = false;
+// the results screen has had the added singer's line (auto_singer.h)
+bool g_singer_shown = false;
 // the song is over: its results screen has come up. What it showed (the
 // standings, Tug of War's turns) stays as it was until the song is restarted
 // or another starts, though the Game lives on behind the results.
@@ -1128,6 +1130,10 @@ extern "C" REX_FUNC(TrackPanelDir__SetMultiplier) {
 // the song is over: RunFrame leaves the turns and the HUD as they are.
 extern "C" REX_FUNC(NextSongPanel__Poll) {
     __imp__NextSongPanel__Poll(ctx, base);
+    if (!g_singer_shown) {
+        g_singer_shown = true;
+        band3::auto_singer::ShowResult(ctx, base);
+    }
     const auto kind = band3::head_to_head::Mode();
     if (g_results_shown || kind == band3::head_to_head::Kind::kNone) return;
     auto standings = band3::head_to_head::Standings(ctx, base);
@@ -1156,6 +1162,7 @@ extern "C" REX_FUNC(NextSongPanel__Poll) {
 // size, for the next song's results.
 extern "C" REX_FUNC(NextSongPanel__Exit) {
     g_results_shown = false;
+    g_singer_shown = false;
     if (g_results_sized) {
         g_results_sized = false;
         band3::RunScriptInMainDir(

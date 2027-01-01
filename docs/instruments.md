@@ -272,6 +272,9 @@ system's default microphone, but not of one named in `usb_mic_devices`.
 
 - The game doesn't play phones' voices back.
 - The added singer gets harmonies on songs that have them. Online play has no added singer.
+- The results screen shows the added singer's score and accuracy at the top right, with **All
+  Instruments Mode** on by itself too. It isn't part of the band's score or stars, and nothing is
+  saved. Nothing shows if nobody sang.
 - band3 takes the phone's delay into account when the game scores it. With a microphone from
   `usb_mic_devices` singing as well, it can't: the game judges all the singers at one moment.
 - Keep the page open and the phone awake. band3 lets go of a phone that sends nothing for five

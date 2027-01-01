@@ -159,6 +159,7 @@ add_executable(band3_tests
     party_mode_test.cpp
     party_queue_test.cpp
     menu_lock_test.cpp
+    auto_singer_test.cpp
     autopilot_test.cpp
     party_api_test.cpp
     web_push_test.cpp
