@@ -36,6 +36,7 @@
     <section id="tab-queue">
       <button id="character" class="who" type="button" hidden></button>
       <button id="alerts" class="who" type="button" hidden></button>
+      <div id="skipped"></div>
       <div id="mine"></div>
       <div id="now"></div>
       <h2 id="queue-title">Up next</h2>
@@ -242,6 +243,38 @@ function slotChip(entry, slot) {
   return chip(slot.part, slot.name, "", null, slot.difficulty);
 }
 
+// the vote to skip the next song, or the one playing
+function skipButton() {
+  const s = state.skip;
+  if (!s || s.ending || !s.allowed || state.me.blocked) return [];
+  const votes = s.votes ? " · " + s.votes + " of " + s.needed : "";
+  const vote = (on) => act("skip", {entry: s.entry, on});
+  if (s.mine) return [button("Undo my vote" + votes, "chip", () => vote(false))];
+  return [button((s.playing ? "Vote to end this song" : "Vote to skip") + votes, "chip", () => vote(true))];
+}
+function notReadySheet(entry) {
+  const mine = mineIn(entry);
+  const next = state.queue.find((e) => e.id !== entry.id);
+  return sheet((d, close) => {
+    const actions = el("div", "actions");
+    d.append(el("h2", "", "Not ready?"));
+    d.append(el("p", "", !next ? "No other song is waiting, so this one waits a little longer."
+        : entry.postponed === 0 || state.queue.length === 2 ? next.title + " plays first, then " + entry.title + "."
+        : entry.postponed === 1 ? "Two songs play first, then " + entry.title + "."
+                                : entry.title + " goes to the end of the queue."));
+    if (next) d.append(el("p", "muted", "Everyone keeps their parts."));
+    actions.append(button("Wait for me", "", async () => { if (await act("not_ready", {entry: entry.id})) close(); }));
+    if (mine.length) {
+      actions.append(button("Play without me", "plain", async () => {
+        for (const part of mine) await act("leave", {entry: entry.id, part});
+        close();
+      }));
+    }
+    actions.append(button("I'm ready", "plain", close));
+    d.append(actions);
+  });
+}
+
 function drawEntry(entry, i, wait) {
   const li = el("li", "song wrap" + (mineIn(entry).length || entry.by === state.me.id ? " mine" : ""));
   li.id = "entry-" + entry.id;
@@ -249,7 +282,13 @@ function drawEntry(entry, i, wait) {
             el("div", "end", i === 0 && !state.game.in_song ? "Next" : about(wait)));
   const chips = el("div", "chips wide");
   for (const slot of entry.slots) chips.append(slotChip(entry, slot));
-  if (entry.by === state.me.id) {
+  const upNow = i === 0 && state.skip && !state.skip.playing;
+  if (upNow && entry.by === state.me.id) {
+    chips.append(button("Skip my song", "chip danger", () => act("skip", {entry: entry.id, on: true})));
+  } else if (upNow) {
+    chips.append(...skipButton());
+  }
+  if (entry.by === state.me.id && !upNow) {
     chips.append(button("Remove my song", "chip danger", () => confirmSheet(
         "Remove " + entry.title + " from the queue?", "Everyone signed up for it will be told.", "Remove",
         () => act("remove", {entry: entry.id}), true)));
@@ -282,12 +321,31 @@ function drawList() {
   }));
 }
 
+let skippedDrawn = "";
+function drawSkipped() {
+  // a host's phone has everyone's
+  const mine = state.skipped.filter((e) => e.by === state.me.id);
+  const now = JSON.stringify([mine, state.rules.open]);
+  if (now === skippedDrawn) return;
+  skippedDrawn = now;
+  $("skipped").replaceChildren(...mine.map((e) => {
+    const n = el("div", "note"), actions = el("div", "chips");
+    actions.style.marginTop = "10px";
+    const back = button("Put it back", "", () => act("put_back", {entry: e.id}, e.title + " is back in the queue"));
+    back.disabled = !state.rules.open;
+    actions.append(back, button("Leave it out", "plain", () => act("forget_skipped", {entry: e.id})));
+    n.append(el("div", "", "Your song " + e.title + " was skipped."), actions);
+    return n;
+  }));
+}
+
 let drawn = "";
 function drawQueue() {
+  drawSkipped();
   if (state.list_mode) return drawList();
   listDrawn = "";
   const now = JSON.stringify([state.queue, state.current, state.history.length, state.game.in_song, state.game.song,
-                              state.me, state.rules, waits().map(about)]);
+                              state.me, state.rules, state.skip, state.up, waits().map(about)]);
   if (now === drawn) return;
   drawn = now;
   const wait = waits();
@@ -308,6 +366,11 @@ function drawQueue() {
     const what = names(mineIn(e)) + " on " + e.title;
     n.append(el("div", "", mine === 0 ? "You're up next: " + what + (state.game.in_song ? ", in " + about(wait[0]).replace("any moment", "a moment") : "")
                                       : "You're on " + what + ", in " + about(wait[mine])));
+    if (mine === 0 && (!state.game.in_song || e.id === state.up)) {
+      const b = button("Not ready?", "plain", () => notReadySheet(e));
+      b.style.marginTop = "10px";
+      n.append(b);
+    }
     $("mine").append(n);
   }
 
@@ -346,6 +409,13 @@ function drawNow() {
     b.style.marginTop = "12px";
     wide.append(b);
   }
+  if (state.skip && state.skip.playing) {
+    const skip = el("div", "chips");
+    skip.style.marginTop = "12px";
+    skip.append(...skipButton());
+    if (state.skip.ending) skip.append(el("span", "muted", "This song is ending."));
+    if (skip.children.length) wide.append(skip);
+  }
   box.append(wide);
   // the picture stays while it's the same song
   const old = $("now").querySelector(".art");
@@ -357,7 +427,7 @@ function drawNow() {
 // ---- your turn, over everything until it's seen
 
 const GRAB = {guitar: "Grab a guitar", bass: "Grab a bass", drums: "Get on the drums", keys: "Get on the keys"};
-let upSeen = 0, upOpen = null;
+let upSeen = "", upOpen = null;
 function drawUp() {
   const entry = state.queue.find((e) => e.id === state.up);
   const mine = entry ? entry.slots.filter((s) => s.guest === state.me.id) : [];
@@ -366,8 +436,10 @@ function drawUp() {
     upOpen.dialog.close();
     upOpen = null;
   }
-  if (!mine.length || upSeen === entry.id) return;
-  upSeen = entry.id;
+  // again after it was put off
+  const time = entry && entry.id + "." + entry.postponed;
+  if (!mine.length || upSeen === time) return;
+  upSeen = time;
   const others = entry.slots.filter((s) => s.guest && s.guest !== state.me.id);
   const dialog = sheet((d, close) => {
     d.className = "up";
@@ -387,9 +459,10 @@ function drawUp() {
     }
     const actions = el("div", "actions");
     const sing = singButtons(mineIn(entry));
-    actions.append(...sing, button("On my way", sing.length ? "plain" : "", close), button("Can't play this one", "plain", async () => {
-      for (const s of mine) await act("leave", {entry: entry.id, part: s.part});
+    actions.append(...sing, button("On my way", sing.length ? "plain" : "", close), button("I'm not ready", "plain", () => {
       close();
+      const now = state.queue.find((e) => e.id === entry.id);
+      if (now) notReadySheet(now);
     }));
     d.append(actions);
   });

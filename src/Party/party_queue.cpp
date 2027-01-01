@@ -1,5 +1,6 @@
 #include "party_queue.h"
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include "src/Net/http_request.h"
 #include "src/Net/json.h"
@@ -42,7 +43,7 @@ std::string EntryJson(const Entry& e) {
     }
     out += "],\"difficulty\":[";
     for (size_t i = 0; i < kParts; i++) out += (i ? "," : "") + std::to_string(e.slots[i].difficulty);
-    return out + "]}";
+    return out + "],\"postponed\":" + std::to_string(e.postponed) + "}";
 }
 
 int Int(const json::Value& v, int fallback = 0) {
@@ -74,6 +75,7 @@ Entry ReadEntry(const json::Value& v) {
     e.song.length_ms = Int(v["length_ms"]);
     e.song.parts = static_cast<uint8_t>(Int(v["parts"]) & kAllParts);
     e.played_at = Int64(v["played_at"]);
+    e.postponed = std::clamp(Int(v["postponed"]), 0, 99);
     const auto& slots = v["slots"].Items();
     for (size_t i = 0; i < kParts && i < slots.size(); i++) {
         const int guest = Int(slots[i]);
@@ -189,6 +191,7 @@ void Queue::SetBlocked(int guest, bool blocked) {
             }
         }
         for (const int id : theirs) Remove(id, 0, true);
+        std::erase_if(skipped_, [&](const Entry& e) { return e.by == guest; });
     }
     Touch();
 }
@@ -433,8 +436,13 @@ std::vector<int> Queue::Order() const {
     for (const Entry& e : entries_) {
         if (!Pinned(e.id)) rest.push_back(&e);
     }
+    const auto last_ones = [](const Entry* e) { return e->postponed >= kLastAfter; };
+    std::vector<const Entry*> after;
+    std::ranges::copy_if(rest, std::back_inserter(after), last_ones);
+    std::erase_if(rest, last_ones);
     if (!rules.fair) {
         for (const Entry* e : rest) out.push_back(e->id);
+        for (const Entry* e : after) out.push_back(e->id);
         return out;
     }
     // whose turn it is, as if each song played in turn
@@ -450,6 +458,7 @@ std::vector<int> Queue::Order() const {
         out.push_back((*next)->id);
         rest.erase(next);
     }
+    for (const Entry* e : after) out.push_back(e->id);
     return out;
 }
 
@@ -476,6 +485,86 @@ void Queue::Clear() {
     entries_.clear();
     pinned_.clear();
     Touch();
+}
+
+std::string Queue::Postpone(int entry, int guest, const std::string& who) {
+    Entry* e = Mutable(entry);
+    if (!e) return "That song is no longer in the queue";
+    if (entries_.size() < 2) return "No other song is waiting";
+    const std::vector<int> order = Order();
+    const int at = static_cast<int>(std::ranges::find(order, entry) - order.begin());
+    e->postponed = std::min(e->postponed + 1, 99);
+    for (const Slot& s : e->slots) {
+        if (s.guest && s.guest != guest) Note(s.guest, e->song.title + " will be later: " + who + " isn't ready");
+    }
+    if (e->postponed < kLastAfter) return Move(entry, at + e->postponed);
+    std::erase(pinned_, entry);
+    Touch();
+    return {};
+}
+
+void Queue::Unplay(Entry& e, bool counted) {
+    e.played_at = 0;
+    e.postponed = 0;
+    const Guest* by = Find(e.by);
+    if (e.by && (!by || by->blocked)) e.by = 0;
+    std::vector<int> done;
+    for (Slot& s : e.slots) {
+        Guest* g = Find(s.guest);
+        if (!g || g->blocked) {
+            s = {};
+        } else if (counted && g->played > 0 && std::ranges::find(done, g->id) == done.end()) {
+            done.push_back(g->id);
+            g->played--;
+        }
+    }
+}
+
+std::string Queue::Skip(int entry) {
+    const bool playing = current_ && current_->id == entry;
+    const Entry* found = playing ? &*current_ : Get(entry);
+    if (!found) return "That song is no longer in the queue";
+    Entry e = *found;
+    if (playing) {
+        current_.reset();
+    } else {
+        std::erase(pinned_, entry);
+        std::erase_if(entries_, [&](const Entry& x) { return x.id == entry; });
+    }
+    Unplay(e, playing);
+    std::vector<int> told{e.by};
+    for (const Slot& s : e.slots) {
+        if (!s.guest || std::ranges::find(told, s.guest) != told.end()) continue;
+        told.push_back(s.guest);
+        Note(s.guest, e.song.title + " was skipped");
+    }
+    skipped_.insert(skipped_.begin(), std::move(e));
+    if (skipped_.size() > kMaxSkipped) skipped_.resize(kMaxSkipped);
+    Touch();
+    return {};
+}
+
+std::string Queue::PutBack(int entry, int guest, bool host) {
+    const auto it = std::ranges::find(skipped_, entry, &Entry::id);
+    if (it == skipped_.end()) return "That song isn't there to put back any more";
+    if (!host) {
+        if (it->by != guest) return "Only the host or whoever picked it can put it back";
+        if (!rules.open) return "The host has closed the queue";
+        if (FindSong(it->song.shortname)) return "That song is already in the queue";
+    }
+    if (entries_.size() >= kMaxEntries) return "The queue is full";
+    Entry e = *it;
+    skipped_.erase(it);
+    Unplay(e, false);
+    entries_.push_back(std::move(e));
+    Touch();
+    return {};
+}
+
+std::string Queue::ForgetSkipped(int entry, int guest, bool host) {
+    std::erase_if(skipped_, [&](const Entry& e) { return e.id == entry && (host || e.by == guest); });
+    Touch();
+    return {};
 }
 
 // ---- playing
@@ -537,14 +626,7 @@ std::string Queue::PlayAgain(int entry) {
     if (it == history_.end()) return "That song is no longer in the played list";
     Entry e = *it;
     history_.erase(it);
-    e.played_at = 0;
-    const Guest* by = Find(e.by);
-    if (e.by && (!by || by->blocked)) e.by = 0;
-    for (Slot& s : e.slots) {
-        Guest* g = Find(s.guest);
-        if (!g || g->blocked) s = {};
-        else if (g->played > 0) g->played--;
-    }
+    Unplay(e, true);
     const int id = e.id;
     entries_.push_back(std::move(e));
     return Move(id, 0);
@@ -590,6 +672,7 @@ std::string Queue::ToJson() const {
     };
     entries("queue", entries_);
     entries("history", history_);
+    entries("skipped", skipped_);
     out += "],\"pinned\":[";
     for (size_t i = 0; i < pinned_.size(); i++) out += (i ? "," : "") + std::to_string(pinned_[i]);
     return out + "],\"current\":" + (current_ ? EntryJson(*current_) : std::string("null")) + "}";
@@ -640,6 +723,7 @@ bool Queue::FromJson(std::string_view text) {
     };
     for (const json::Value& e : (*v)["queue"].Items()) take(e, q.entries_);
     for (const json::Value& e : (*v)["history"].Items()) take(e, q.history_);
+    for (const json::Value& e : (*v)["skipped"].Items()) take(e, q.skipped_);
     if ((*v)["current"].IsObject()) {
         std::vector<Entry> one;
         take((*v)["current"], one);

@@ -19,6 +19,9 @@ struct Pretend : Party::Control, Autopilot::Game {
     bool Press(int player, uint16_t b) override { return player < 3 && (pressed.push_back(b), true); }
     std::vector<int> left;
     void Leave(int player) override { left.push_back(player); }
+    int ended = 0, backed_out = 0;
+    void EndSong() override { ended++; }
+    void BackOut() override { backed_out++; }
     void Pause() override { paused++; }
     void Resume() override { resumed++; }
     void SetVolume(int p) override { volume = p; }
@@ -905,4 +908,150 @@ TEST_CASE("Phones are told when their song is up") {
     CHECK(r.Guest(ann, "alerts", at(anns))["ok"].Bool());
     r.party.ForgetAlerts(anns);
     CHECK_FALSE(r.Guest(ann, "state")["state"]["me"]["alerts"].Bool());
+}
+
+namespace {
+std::string On(int id) { return ",\"entry\":" + std::to_string(id); }
+int Front(Rig& r) { return r.party.TheQueue().Order().front(); }
+std::string Next(Rig& r) { return r.party.TheQueue().Get(Front(r))->song.shortname; }
+}  // namespace
+
+TEST_CASE("Someone who isn't ready has their song played later") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]")["ok"].Bool());
+    const int one = Front(r);
+    r.Tick();
+    // the only one waits again
+    r.Tick(15000);
+    CHECK(r.Guest(ann, "not_ready", On(one))["ok"].Bool());
+    r.Tick(15000);
+    CHECK_FALSE(r.party.ThePilot().Busy());
+    CHECK(r.Guest(bo, "add", ",\"song\":\"two\",\"parts\":[\"guitar\"]")["ok"].Bool());
+    CHECK_FALSE(r.Guest(cy, "not_ready", On(one))["ok"].Bool());  // not theirs
+    r.Tick(8000);
+    r.Go("part_difficulty_screen");
+    r.Tick();
+    CHECK(r.Guest(ann, "not_ready", On(one))["ok"].Bool());
+    CHECK(Next(r) == "two");
+    r.Tick(3000);
+    CHECK(r.game.backed_out == 2);  // asked again while it's still there
+    r.Go("song_select_screen");
+    r.Tick(15000);
+    CHECK_FALSE(r.party.ThePilot().Busy());  // the whole wait for the next players
+    r.Tick(6000);
+    CHECK(r.party.ThePilot().Busy());
+    CHECK(r.game.backed_out == 2);
+    // the first isn't next now
+    CHECK_FALSE(r.Guest(ann, "not_ready", On(one))["ok"].Bool());
+    r.Tick(3000);
+    r.Go("part_difficulty_screen");
+    r.Go("loading_screen");
+    CHECK_FALSE(r.Guest(bo, "not_ready", On(Front(r)))["ok"].Bool());  // too late
+    r.Play("two");
+    CHECK(Next(r) == "one");
+}
+
+TEST_CASE("Half the phones skip the next song, or whoever picked it") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    std::vector<std::string> more;
+    for (const char* name : {"D", "E"}) more.push_back(r.Join(name));
+    for (const char* s : {"one", "two", "three"}) CHECK(r.Guest(ann, "add", std::string(",\"song\":\"") + s + "\"")["ok"].Bool());
+    int front = Front(r);
+    auto v = r.Guest(bo, "skip", On(front) + ",\"on\":true");
+    CHECK(v["state"]["skip"]["votes"].Number(0) == 1);
+    CHECK(v["state"]["skip"]["needed"].Number(0) == 3);  // of five
+    CHECK(v["state"]["skip"]["mine"].Bool());
+    CHECK_FALSE(r.Guest(bo, "skip", On(front + 1) + ",\"on\":true")["ok"].Bool());
+    r.Guest(bo, "skip", On(front) + ",\"on\":true");  // once each
+    r.Guest(cy, "skip", On(front) + ",\"on\":true");
+    CHECK(r.Guest(cy, "skip", On(front) + ",\"on\":false")["state"]["skip"]["votes"].Number(0) == 1);
+    r.Guest(cy, "skip", On(front) + ",\"on\":true");
+    CHECK(Front(r) == front);
+    v = r.Guest(more[0], "skip", On(front) + ",\"on\":true");
+    CHECK(Next(r) == "two");
+    CHECK(v["state"]["skip"]["votes"].Number(0) == 0);
+    CHECK(v["state"]["skipped"].Items().empty());  // the picker's to put back
+    v = r.Guest(ann, "state");
+    REQUIRE(v["state"]["skipped"].Items().size() == 1);
+    CHECK(r.Guest(ann, "put_back", On(front))["ok"].Bool());
+    CHECK(r.party.TheQueue().Size() == 3);
+    // the picker alone
+    CHECK(r.Guest(ann, "skip", On(Front(r)) + ",\"on\":true")["ok"].Bool());
+    CHECK(Next(r) == "three");
+    // phones put away don't count, but one is never enough
+    r.now += std::chrono::minutes(10);
+    CHECK(r.Guest(bo, "state")["state"]["skip"]["needed"].Number(0) == 2);
+    r.Login();
+    CHECK(r.Host("skip", On(Front(r)))["ok"].Bool());
+    CHECK(Next(r) == "one");
+}
+
+TEST_CASE("The players end the song they're playing") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]")["ok"].Bool());
+    const int one = Front(r);
+    CHECK(r.Guest(bo, "signup", On(one) + ",\"part\":\"drums\"")["ok"].Bool());
+    CHECK(r.Guest(cy, "add", ",\"song\":\"two\"")["ok"].Bool());
+    r.view.band[0].place = {true, true};
+    r.view.band[0].track = 1;
+    r.Play("one");
+    CHECK_FALSE(r.Guest(cy, "skip", On(one) + ",\"on\":true")["ok"].Bool());  // not playing
+    auto v = r.Guest(ann, "skip", On(one) + ",\"on\":true");
+    CHECK(v["state"]["skip"]["needed"].Number(0) == 2);
+    CHECK(r.game.ended == 0);
+    // the same person, from their guitar
+    r.party.PadSkip(0, r.now);
+    CHECK(r.game.ended == 0);
+    r.Guest(bo, "skip", On(one) + ",\"on\":true");
+    CHECK(r.game.ended == 1);
+    CHECK_FALSE(r.Guest(bo, "skip", ",\"entry\":0,\"on\":true")["ok"].Bool());  // ending already
+    CHECK(r.game.ended == 1);
+    CHECK(r.party.TheQueue().Skipped().size() == 1);
+    CHECK(r.party.TheQueue().History().empty());
+    // the next starts from the main menu too, where the game may go
+    r.Go("main_hub_screen");
+    r.Tick(21000);
+    CHECK(r.game.opened == 1);
+    r.Play("two");
+    r.Login();
+    CHECK(r.Host("set", ",\"skip_playing\":false")["ok"].Bool());
+    r.party.PadSkip(0, r.now);
+    CHECK(r.game.ended == 1);
+    CHECK(r.Host("skip", On(r.party.TheQueue().Current()->id))["ok"].Bool());  // the host can always
+    CHECK(r.game.ended == 2);
+}
+
+TEST_CASE("Ending a song nobody signed up for") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    for (size_t i = 0; i < 3; i++) r.view.band[i].place = {true, true};
+    r.Play("four");
+    r.party.PadSkip(0, r.now);
+    CHECK(r.game.ended == 0);
+    r.party.PadSkip(0, r.now);
+    CHECK(r.game.ended == 0);
+    r.party.PadSkip(2, r.now);
+    CHECK(r.game.ended == 1);
+    r.Go("song_select_screen");
+    r.Play("three");
+    r.Guest(ann, "skip", ",\"entry\":0,\"on\":true");
+    CHECK(r.game.ended == 1);
+    r.Guest(bo, "skip", ",\"entry\":0,\"on\":true");
+    CHECK(r.game.ended == 2);
+}
+
+TEST_CASE("Not ready, from an instrument") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    r.view.band[1].place = {true, true};
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]")["ok"].Bool());
+    CHECK(r.Guest(bo, "add", ",\"song\":\"two\"")["ok"].Bool());
+    r.Tick();
+    CHECK(r.party.Screen(r.now).next[0].note == "Not ready? Hold Red for 2 seconds");
+    r.party.PadNotReady(1, r.now);
+    CHECK(Next(r) == "two");
+    CHECK(r.game.banners.back() == "Up next: The two|The one will be later: Player 2 isn't ready|");
 }

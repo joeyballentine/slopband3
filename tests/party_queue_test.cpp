@@ -238,3 +238,62 @@ TEST_CASE("Saved and read back") {
     CHECK(back.Join("New", "t", "", id).empty());
     CHECK(id > n.cy);
 }
+
+TEST_CASE("A song whose players aren't ready goes later, with its players") {
+    Night n;
+    const int one = n.Add(n.ann, "one", {Part::kGuitar});
+    CHECK_FALSE(n.q.Postpone(one, n.ann, "Ann").empty());  // nothing to play first
+    CHECK(n.q.Get(one)->postponed == 0);
+    CHECK(n.q.SignUp(one, Part::kDrums, n.bo, false).empty());
+    n.Add(n.bo, "two"), n.Add(n.cy, "three"), n.Add(n.ann, "four");
+    CHECK(n.Titles() == "one two three four ");
+    CHECK(n.q.Postpone(one, n.ann, "Ann").empty());
+    CHECK(n.Titles() == "two one three four ");
+    CHECK(n.q.Get(one)->At(Part::kGuitar).guest == n.ann);
+    CHECK(n.q.Find(n.bo)->notes.size() == 1);
+    CHECK(n.q.Find(n.ann)->notes.empty());
+    REQUIRE(n.q.Begin(n.q.Order().front(), 1).empty());
+    CHECK(n.q.Postpone(one, n.ann, "Ann").empty());
+    CHECK(n.Titles() == "three four one ");
+    // the third time, after everything, what's asked for later too
+    CHECK(n.q.Move(one, 0).empty());
+    CHECK(n.q.Postpone(one, n.ann, "Ann").empty());
+    n.Add(n.cy, "five");
+    CHECK(n.Titles().ends_with("one "));
+    n.q.rules.fair = false;
+    CHECK(n.Titles().ends_with("one "));
+    Queue read;
+    REQUIRE(read.FromJson(n.q.ToJson()));
+    CHECK(read.Get(one)->postponed == 3);
+}
+
+TEST_CASE("A skipped song goes back to whoever picked it") {
+    Night n;
+    const int one = n.Add(n.ann, "one", {Part::kGuitar}), two = n.Add(n.bo, "two", {Part::kDrums});
+    CHECK(n.q.SignUp(one, Part::kDrums, n.cy, false).empty());
+    CHECK(n.q.Skip(one).empty());
+    CHECK(n.Titles() == "two ");
+    REQUIRE(n.q.Skipped().size() == 1);
+    CHECK(n.q.Find(n.cy)->notes.size() == 1);
+    CHECK_FALSE(n.q.PutBack(one, n.bo, false).empty());
+    CHECK(n.q.PutBack(one, n.ann, false).empty());
+    CHECK(n.q.Get(one)->At(Part::kDrums).guest == n.cy);
+    CHECK(n.q.Skipped().empty());
+    // one that was playing didn't count as played
+    CHECK(n.q.Begin(two, 1).empty());
+    CHECK(n.q.Find(n.bo)->played == 1);
+    CHECK(n.q.Skip(two).empty());
+    CHECK_FALSE(n.q.Current());
+    CHECK(n.q.History().empty());
+    CHECK(n.q.Find(n.bo)->played == 0);
+    Queue read;
+    REQUIRE(read.FromJson(n.q.ToJson()));
+    CHECK(read.Skipped().size() == 1);
+    // asked for again meanwhile
+    n.Add(n.cy, "two");
+    CHECK_FALSE(n.q.PutBack(two, n.bo, false).empty());
+    CHECK(n.q.ForgetSkipped(two, n.cy, false).empty());
+    CHECK(n.q.Skipped().size() == 1);
+    CHECK(n.q.ForgetSkipped(two, n.bo, false).empty());
+    CHECK(n.q.Skipped().empty());
+}

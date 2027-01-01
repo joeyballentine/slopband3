@@ -12,6 +12,7 @@ namespace {
 std::atomic<bool> g_lock{false}, g_join{true}, g_pick{true}, g_pause{false}, g_queue_screen{false};
 // where the last read was, for FilterPad, which reads right after
 std::atomic<Where> g_where{Where::kMenus};
+std::atomic<uint32_t> g_not_ready{0}, g_skip{0};
 
 struct Shared {
     std::mutex mutex;
@@ -29,6 +30,7 @@ struct Shared {
     };
     std::array<Applied, Remote::kPlayers> applied{};
     std::array<LeaveHold, Remote::kPlayers> holds{};
+    std::array<ButtonHold, Remote::kPlayers> not_ready{}, skip{};
 };
 
 Shared& State() {
@@ -64,6 +66,8 @@ std::array<bool, Remote::kPlayers> ConnectedPads() {
     return State().remote.Connected(Remote::Clock::now());
 }
 
+PadHolds TakeHolds() { return {g_not_ready.exchange(0), g_skip.exchange(0)}; }
+
 void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     if (user >= Remote::kPlayers) return;
     const LockRules rules = CurrentRules();
@@ -77,6 +81,17 @@ void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
         g_where.store(where, std::memory_order_relaxed);
         const input::Gamepad360 raw = input::LoadGamepad(state->gamepad);
         input::Gamepad360 kept = Filter(raw, where, rules, place);
+        {
+            const auto now = ButtonHold::Clock::now();
+            std::lock_guard lock(State().mutex);
+            if (State().not_ready[user].Update((raw.buttons & input::xbox::kButtonB) != 0,
+                                               MayPostpone(where, rules, place), now)) {
+                g_not_ready.fetch_or(1u << user);
+            }
+            if (State().skip[user].Update((raw.buttons & input::xbox::kBack) != 0, MaySkip(where, rules, place), now)) {
+                g_skip.fetch_or(1u << user);
+            }
+        }
         if (rules.players_join) {
             // where Start pauses or opens their panel, those have a way out
             const bool may_leave = place.known && where != Where::kPaused &&

@@ -241,6 +241,10 @@ the song yet. No Fail is `MetaPerformer::IsNoFailActive`'s answer, in `head_to_h
 The queue screen's preview is the game's own `SongPreview`, given the next song
 (`src/Hooks/queue_preview.cpp`), with the final mix low-passed (`src/Audio/mix_low_pass.h`).
 
+Ending a song (a skip) opens the overshell's Quit confirmation on a player's panel and answers it with green
+(`EndSong` in `party_band.cpp`), so the standard game and Deluxe each clean up as they do from the pause menu.
+Backing out of the part select is `{overshell end_override_flow 1 TRUE}`, what a panel's Cancel Song runs.
+
 Song list mode is `src/Party/song_list` and, in the game, `src/Hooks/song_list_filter.cpp`. It adds a test to
 `SongSortMgr::DoesSongMatchFilter` while `BuildFilteredSongList` builds Quickplay's list with the Music
 Library's own filter. Random setlists and goals use the same functions with other filters, and a random

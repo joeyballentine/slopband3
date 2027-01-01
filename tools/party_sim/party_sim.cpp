@@ -60,6 +60,10 @@ public:
         return true;
     }
     void Leave(int player) override { joined_[static_cast<size_t>(player - 1)] = false; }
+    void EndSong() override { Go("song_select_screen"), paused_ = false; }
+    void BackOut() override {
+        if (screen_ == "part_difficulty_screen") Go("song_select_screen");
+    }
     void Pause() override { paused_ = true; }
     void Resume() override { paused_ = false; }
     void SetVolume(int percent) override { volume_ = percent; }

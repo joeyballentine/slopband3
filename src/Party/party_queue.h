@@ -85,6 +85,7 @@ struct Entry {
     Song song;
     std::array<Slot, kParts> slots;
     int64_t played_at = 0;  // in the history: seconds since 1970
+    int postponed = 0;      // how often its players weren't ready
 
     const Slot& At(Part part) const { return slots[static_cast<size_t>(part)]; }
     Slot& At(Part part) { return slots[static_cast<size_t>(part)]; }
@@ -96,6 +97,9 @@ public:
     static constexpr size_t kMaxGuests = 200;
     static constexpr size_t kMaxHistory = 100;
     static constexpr size_t kMaxNotes = 5;
+    static constexpr size_t kMaxSkipped = 30;
+    // this often not ready, a song goes after all the others
+    static constexpr int kLastAfter = 3;
 
     Rules rules;
 
@@ -146,6 +150,19 @@ public:
     bool Pinned(int entry) const;
     void Clear();
 
+    // `who` isn't ready for it: one song goes before it, two the second time,
+    // and all of them from the third. Its players keep their parts. Refused when
+    // no other song is waiting.
+    std::string Postpone(int entry, int guest, const std::string& who);
+    // Out of the queue, or off the stage, unplayed. It's kept for whoever asked
+    // for it to put back.
+    std::string Skip(int entry);
+    // newest first
+    const std::vector<Entry>& Skipped() const { return skipped_; }
+    // takes its turn again, with its players
+    std::string PutBack(int entry, int guest, bool host);
+    std::string ForgetSkipped(int entry, int guest, bool host);
+
     // the song playing. Begin takes it out of the queue; the one after it is
     // then settled, so a later request can't push in front of someone
     // getting ready.
@@ -172,6 +189,8 @@ public:
 
 private:
     Entry* Mutable(int entry);
+    // `e` with only the guests still here, and its counts as if it hadn't played
+    void Unplay(Entry& e, bool counted);
     int SignUpsBefore(int guest, Part part, int entry, const std::vector<int>& order) const;
     int PlayersOn(const Entry& entry) const;
     void Note(int guest, std::string text);
@@ -182,6 +201,7 @@ private:
     std::vector<int> pinned_;     // entries the host placed, first in the order
     std::optional<Entry> current_;
     std::vector<Entry> history_;
+    std::vector<Entry> skipped_;
     int next_guest_ = 1;
     int next_entry_ = 1;
     int64_t turns_ = 0;

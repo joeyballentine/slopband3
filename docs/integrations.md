@@ -367,6 +367,28 @@ turn off **Leave special characters out of random picks** in the host page's set
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
 needs the page open, so the game's screen says it too.
 
+**Not ready.** Anyone signed up for the next song, or who picked it, can press **Not ready?** on their phone:
+
+- **Wait for me** plays the next song first and theirs straight after. Everyone keeps their parts. The second
+  time, two songs go first, and the third time it goes to the end of the queue. With no other song waiting, it
+  waits the time between songs again.
+- **Play without me** gives up their part, and the song plays as planned.
+
+It works until the song is loading, also while parts are being chosen. From an instrument, anyone in the band can
+hold Red for two seconds on the queue screen or while choosing parts. Drum pads can't be held: use the red
+button on the kit. The instruments need the menus locked, which they are on the queue screen.
+
+**Skipping.** Before a song starts, half of the phones that had the page open in the last three minutes can vote it
+out, and at least two. Whoever picked it can skip it alone.
+
+During a song, only the people playing vote, and more than half have to agree: on their phones, or by holding Back
+for two seconds on their instruments. The first moment of that press still deploys overdrive on a guitar. With nobody
+signed up for the song, the phones can vote as they do before a song. **Let players end a song early** in the host page's settings
+turns this off. The host can skip at any time, with **End this song** or a song's **More**.
+
+A skipped song goes back to whoever picked it, who can press **Put it back**. It keeps its players and
+doesn't count as played.
+
 **Notifications.** **Notify me** on the queue page has a phone show "You're up!" and vibrate when it's
 locked or in another app. It takes the guest through these steps once:
 

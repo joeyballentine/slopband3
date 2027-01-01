@@ -70,6 +70,8 @@ bool Locked();  // party_input.cpp's
 void RequestLeave(int pad);
 // the same, for one sitting out the next song: nothing's said about it
 void RequestSitOut(int pad);
+// ends the song playing, as its pause menu's Quit does
+void RequestEndSong();
 
 // the hooks' side (game thread)
 void RunBandFrame(PPCContext& ctx, uint8_t* base);

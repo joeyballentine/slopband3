@@ -65,6 +65,10 @@ constexpr auto kSameParty = std::chrono::hours(12);
 
 int64_t UnixNow() { return static_cast<int64_t>(std::time(nullptr)); }
 
+// What Cancel Song on a player's panel does while parts are chosen (slot_states.dta's
+// kState_SongOptionsCancel). RunScript has no macros: 1 is kOverrideFlow_SongSettings.
+constexpr char kBackOutScript[] = "{if {overshell in_override_flow 1} {overshell end_override_flow 1 TRUE}}";
+
 class GameControl final : public Party::Control {
 public:
     bool Press(int player, uint16_t buttons) override {
@@ -72,6 +76,13 @@ public:
         return PressRemote(player, buttons);
     }
     void Leave(int player) override { RequestLeave(player - 1); }
+    void EndSong() override { RequestEndSong(); }
+    void BackOut() override {
+        std::thread([] {
+            http::RunOnGameThreadAndWait(
+                [](PPCContext& ctx, uint8_t* base) { RunScriptInMainDir(ctx, base, kBackOutScript); });
+        }).detach();
+    }
     void Pause() override { song_pause::Pause(); }
     void Resume() override { song_pause::ResumeAny(); }
     void SetVolume(int percent) override { audio::SetVolume(percent); }
@@ -496,6 +507,11 @@ void Run(Runtime& rt) {
             std::lock_guard lock(rt.mutex);
             rt.party.SetPin(pin);
             rt.party.Tick(view, rt.pilot, UnixNow(), now);
+            const PadHolds holds = TakeHolds();
+            for (int pad = 0; pad < static_cast<int>(Remote::kPlayers); pad++) {
+                if (holds.not_ready & (1u << pad)) rt.party.PadNotReady(pad, now);
+                if (holds.skip & (1u << pad)) rt.party.PadSkip(pad, now);
+            }
             LockRules rules = rt.party.Lock(now);
             *screen = rt.party.Screen(now);
             // no host's page to press the buttons from: never a hold

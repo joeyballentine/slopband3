@@ -14,6 +14,7 @@
 #include <utility>
 #include "generated/band3_init.h"
 #include "band_picks.h"
+#include "party_input.h"
 #include "src/Game/Script.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/opt_in.h"
@@ -30,6 +31,10 @@
 // Leaving is OvershellSlot::RemoveUser, which the panel's Drop Out ends in
 // after its confirmation.
 //
+// Ending a song is the pause menu's Quit: its confirmation is opened on a
+// player's panel, which pauses the song, and answered with green. The rest is
+// then the game's own, or Deluxe's, which has more to put away.
+//
 // Offsets are TU5's, from rb3-xenon (game/BandUser.h, meta_band/OvershellSlot.cpp).
 
 REX_EXTERN(BandUserMgr__GetUserFromSlot);
@@ -37,6 +42,8 @@ REX_EXTERN(BandUserMgr__GetUserFromPad);
 REX_EXTERN(OvershellSlot__GetUser);
 REX_EXTERN(OvershellSlot__RemoveUser);
 REX_EXTERN(OvershellSlot__SelectPartImpl);
+REX_EXTERN(OvershellSlot__ShowState);
+REX_EXTERN(OvershellSlot__LeaveOptions);
 REX_EXTERN(OvershellSlot__SelectDifficulty);
 REX_EXTERN(OvershellPanel__CanGuitarPlayKeys);
 extern "C" void __imp__Game__OvershellSetPaused(PPCContext& ctx, uint8_t* base);
@@ -63,6 +70,8 @@ constexpr uint32_t kState_ChoosePart = 10;
 constexpr uint32_t kState_ChoosePartWait = 11;  // for the others' parts to settle
 constexpr uint32_t kState_ChooseDiff = 12;
 constexpr uint32_t kState_ChooseDiffConfirm = 40;
+
+constexpr uint32_t kState_QuitEarlyConfirm = 75;
 
 constexpr uint32_t kOvershellSlot_Panel = 52;
 
@@ -120,6 +129,7 @@ std::atomic<bool> g_on{false}, g_no_fail{false}, g_keep_playing{false}, g_queue_
     g_hide_song_list{false};
 std::atomic<uint32_t> g_leaving{0};  // a bit for each pad asked to leave
 std::atomic<uint32_t> g_sitting_out{0};
+std::atomic<bool> g_end_song{false};
 
 // who's in the band is followed
 bool Following() { return g_on.load(std::memory_order_relaxed) || opt_in::On(); }
@@ -284,6 +294,60 @@ void Choose(const PPCContext& ctx, uint8_t* base, const std::array<uint32_t, kPa
     }
 }
 
+// Quits the song for the player it was first opened for (game thread, each frame)
+void EndSong(const PPCContext& ctx, uint8_t* base, const std::array<uint32_t, kPads>& users) {
+    using Clock = std::chrono::steady_clock;
+    // the panel slides in first, and a press takes some frames to land
+    constexpr auto kSettle = std::chrono::milliseconds(700);
+    constexpr auto kAgain = std::chrono::milliseconds(2500);
+    constexpr int kPresses = 4;
+    struct Quitting {
+        uint32_t pad = 0, slot = 0;
+        int pressed = 0;
+        Clock::time_point next{};
+    };
+    static std::optional<Quitting> quitting;
+    const auto now = Clock::now();
+    if (g_end_song.exchange(false)) {
+        quitting.reset();
+        for (uint32_t pad = 0; pad < kPads && !quitting; pad++) {
+            if (!users[pad] || !REX_LOAD_U32(users[pad] + kBandUser_Player)) continue;
+            if (const uint32_t slot = SlotOf(ctx, base, users[pad])) quitting = Quitting{pad, slot, 0, now + kSettle};
+        }
+        if (!quitting) {
+            REXLOG_WARN("Party queue: nobody in the band to end the song for");
+            return;
+        }
+        REXLOG_INFO("Party queue: ending the song, as player {}", quitting->pad + 1);
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = quitting->slot;
+        call.r4.u64 = kState_QuitEarlyConfirm;
+        OvershellSlot__ShowState(call, base);
+        return;
+    }
+    if (!quitting || now < quitting->next) return;
+    const uint32_t user = users[quitting->pad];
+    // answered, or they've left the band
+    if (!user || REX_LOAD_U32(user + kBandUser_OvershellState) != kState_QuitEarlyConfirm) {
+        quitting.reset();
+        return;
+    }
+    if (quitting->pressed == kPresses) {
+        REXLOG_WARN("Party queue: the song didn't end");
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = quitting->slot;
+        OvershellSlot__LeaveOptions(call, base);
+        quitting.reset();
+        return;
+    }
+    // Yes is the first answer
+    PPCContext call = CallContext(ctx);
+    RunScriptWithThis(call, base, quitting->slot, "{confirm_action.lst set_selected 0}");
+    PressRemote(static_cast<int>(quitting->pad) + 1, input::xbox::kButtonA);
+    quitting->pressed++;
+    quitting->next = now + kAgain;
+}
+
 // the song's panels that are asking are all a newcomer's, and someone's playing
 bool OnlyNewcomersChoosing(const PPCContext& ctx, uint8_t* base) {
     const uint32_t mgr = REX_LOAD_U32(kTheBandUserMgr);
@@ -426,6 +490,8 @@ void RequestSitOut(int pad) {
     if (pad >= 0 && pad < static_cast<int>(kPads)) g_sitting_out.fetch_or(1u << pad);
 }
 
+void RequestEndSong() { g_end_song.store(true); }
+
 void OnSlotUpdateView(uint32_t slot) {
     if (!slot || std::ranges::find(g_slots, slot) != g_slots.end()) return;
     const auto free = std::ranges::find(g_slots, 0u);
@@ -483,6 +549,7 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
             of_pad[pad] = 0;
         }
         Choose(ctx, base, of_pad);
+        EndSong(ctx, base, of_pad);
     }
     std::lock_guard lock(State().mutex);
     State().band = band;

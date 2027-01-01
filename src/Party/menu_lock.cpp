@@ -74,6 +74,27 @@ bool LeaveHold::Update(bool start, bool may_leave, bool joined, Clock::time_poin
     return done_ = true;
 }
 
+bool ButtonHold::Update(bool down, bool counts, Clock::time_point now) {
+    if (!down) {
+        since_.reset();
+        done_ = false;
+        return false;
+    }
+    if (!counts || !since_) since_ = now;
+    if (done_ || now - *since_ < kHold) return false;
+    return done_ = true;
+}
+
+bool MayPostpone(Where where, const LockRules& rules, const BandPlace& place) {
+    if (!rules.lock || !place.known || !place.joined) return false;
+    // in their own panel on the queue screen, red is the panel's
+    return where == Where::kPartSelect || (where == Where::kMenus && rules.queue_screen && !place.menu);
+}
+
+bool MaySkip(Where where, const LockRules& rules, const BandPlace& place) {
+    return rules.lock && place.known && place.joined && !place.choosing && where == Where::kPlaying;
+}
+
 std::optional<uint16_t> RemoteButton(std::string_view name) {
     static constexpr std::pair<std::string_view, uint16_t> kButtons[] = {
         {"up", xbox::kDpadUp},     {"down", xbox::kDpadDown}, {"left", xbox::kDpadLeft},

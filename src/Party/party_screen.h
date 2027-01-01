@@ -54,6 +54,7 @@ struct ScreenSong {
     std::string free;  // "bass, drums": parts nobody's on
     int wait_s = 0;    // about how long until it, past the first song's own wait
     std::string shortname;
+    std::string note;  // under the first: how to put it off, or who'd skip it
 };
 struct ScreenInfo {
     ScreenKind kind = ScreenKind::kNone;

@@ -114,6 +114,7 @@
         </div>
         <div class="row">
           <button id="pause" class="plain" type="button">Pause</button>
+          <button id="skip" class="plain" type="button">End this song</button>
           <button id="library" class="plain" type="button">Open the song list</button>
           <button id="queue-screen" class="plain" type="button" data-mode="queue"></button>
           <button id="ambient" class="plain" type="button"></button>
@@ -137,6 +138,7 @@
       <section id="tab-queue">
         <ul id="queue"></ul>
         <div id="empty" class="empty"></div>
+        <div id="skipped"></div>
         <div id="played"></div>
       </section>
       <section id="tab-songs" hidden></section>
@@ -189,6 +191,8 @@
         </div>
         <h2>Guests' phones</h2>
         <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="skip_playing"><span>Let players end a song early
+            <span class="muted">Most of the people playing have to agree, on their phones or by holding Back on their instruments</span></span></label>
           <label class="switch"><input type="checkbox" data-set="phones_sing"><span>Let guests sing on their phones
             <span class="muted">Turn off to use only the PC's microphones</span></span></label>
           <label class="switch" data-mode="queue"><input type="checkbox" data-set="notify"><span>Let guests get notifications</span></label>
@@ -278,6 +282,8 @@ $("library").onclick = () => act("host_library");
 $("queue-screen").onclick = () => act("host_queue_screen", {on: !state.queue_screen});
 $("ambient").onclick = () => act("host_ambient", {on: !state.ambient});
 $("pause").onclick = () => act(state.game.paused ? "host_resume" : "host_pause");
+$("skip").onclick = () => confirmSheet("End " + state.game.title + "?", "The game goes back to its song list." + (state.current ? " You can put the song back in the queue afterwards." : ""),
+    "End song", () => act("host_skip", {entry: state.skip ? state.skip.entry : 0}), true);
 $("mute").onclick = () => act("host_mute", {on: !state.settings.muted});
 $("opt-in").onchange = () => act("host_opt_in", {on: $("opt-in").checked});
 $("lock").onchange = () => act("host_set", {lock: $("lock").checked});
@@ -318,6 +324,8 @@ function drawGame() {
   $("pilot").style.color = p.failed ? "var(--devil)" : "";
   $("pause").textContent = g.paused ? "Resume" : "Pause";
   $("pause").disabled = !g.in_song;
+  $("skip").disabled = !g.in_song || (state.skip && state.skip.ending);
+  $("skip").textContent = state.skip && state.skip.ending && g.in_song ? "Ending…" : "End this song";
   $("library").disabled = g.in_song || g.screen === "song_select_screen" || p.busy;
   $("queue-screen").textContent = state.queue_screen ? "Hide the queue screen" : "Show the queue screen";
   $("queue-screen").disabled = !state.between_songs;
@@ -362,7 +370,7 @@ function drawEntry(entry, i, wait) {
   up.disabled = i === 0;
   down.disabled = i === state.queue.length - 1;
   move.append(up, down);
-  li.append(art(entry.song), info((i + 1) + ". " + entry.title, entry.by_name + " · " + (i === 0 && !state.game.in_song ? "next" : about(wait)) + (entry.pinned ? " · moved by you" : "")), move);
+  li.append(art(entry.song), info((i + 1) + ". " + entry.title, entry.by_name + " · " + (i === 0 && !state.game.in_song ? "next" : about(wait)) + (entry.postponed ? " · put off: not ready" : entry.pinned ? " · moved by you" : "")), move);
   const chips = el("div", "chips wide");
   for (const slot of entry.slots) {
     chips.append(chip(slot.part, slot.guest ? slot.name : "Free", slot.guest ? "" : "free", () => assignSheet(entry, slot), slot.difficulty));
@@ -373,6 +381,10 @@ function drawEntry(entry, i, wait) {
     const go = (text, what, args, style) => actions.append(button(text, style || "plain", () => { close(); act(what, {entry: entry.id, ...args}); }));
     if (!state.game.in_song) go("Start now", "host_start", {}, "");
     if (i > 0) go("Play next", "host_move", {to: 0});
+    if (i === 0 && !state.game.in_song) {
+      if (state.queue.length > 1) go("Players aren't ready: play it later", "host_not_ready", {});
+      go("Skip", "host_skip", {});
+    }
     if (entry.pinned) go("Return to its turn", "host_unpin", {});
     go("Mark as played", "host_mark_played", {});
     go("Remove from queue", "host_remove", {}, "danger");
@@ -389,6 +401,7 @@ function drawList() {
   if (now === listDrawn) return;
   listDrawn = now;
   drawn = "";
+  $("skipped").replaceChildren();
   $("played").replaceChildren();
   $("empty").hidden = state.list.length > 0;
   $("empty").textContent = "The game's song list is empty. Add songs, or have guests scan the code under Settings.";
@@ -413,11 +426,20 @@ function drawQueue() {
   listDrawn = "";
   $("empty").textContent = "No songs in the queue. Add one, or have guests scan the code under Settings.";
   const wait = waits();
-  const now = JSON.stringify([state.queue, state.history, state.game.in_song, wait.map(about)]);
+  const votes = state.skip && !state.skip.playing && state.skip.votes ? state.skip.votes + " of " + state.skip.needed + " votes to skip" : "";
+  const now = JSON.stringify([state.queue, state.history, state.skipped, votes, state.game.in_song, wait.map(about)]);
   if (now === drawn) return;
   drawn = now;
   $("queue").replaceChildren(...state.queue.map((e, i) => drawEntry(e, i, wait[i])));
+  if (votes && state.queue.length) $("queue").firstChild.querySelector(".info").append(el("div", "sub", votes));
   $("empty").hidden = state.queue.length > 0;
+  const skipped = el("ul");
+  for (const e of state.skipped) {
+    const li = el("li", "song");
+    li.append(art(e.song), info(e.title, "picked by " + e.by_name), button("Put back", "plain", () => act("host_put_back", {entry: e.id}, e.title + " is back in the queue")));
+    skipped.append(li);
+  }
+  $("skipped").replaceChildren(...(state.skipped.length ? [el("h2", "", "Skipped"), skipped] : []));
   const old = $("played");
   old.replaceChildren();
   if (!state.history.length) return;

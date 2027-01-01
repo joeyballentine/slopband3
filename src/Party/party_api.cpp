@@ -36,6 +36,11 @@ namespace {
 constexpr int kMaxMisses = 5;
 constexpr auto kMissPause = std::chrono::seconds(30);
 constexpr size_t kMaxHosts = 8;
+// a phone in a pocket doesn't count towards a vote
+constexpr auto kActive = std::chrono::minutes(3);
+// how long the game may take to leave a song, or the part select
+constexpr auto kEndSong = std::chrono::seconds(25);
+constexpr auto kBackOut = std::chrono::seconds(10);
 constexpr size_t kMaxMissAddresses = 256;
 
 const char* Bool(bool b) { return b ? "true" : "false"; }
@@ -70,7 +75,7 @@ std::string SwitchesJson(const HostSettings& s) {
     return std::string("\"phones_sing\":") + Bool(s.phones_sing) + ",\"notify\":" + Bool(s.notify) +
            ",\"own_characters\":" + Bool(s.own_characters) + ",\"guest_names\":" + Bool(s.guest_names) +
            ",\"part_picks\":" + Bool(s.part_picks) + ",\"list_mode\":" + Bool(s.list_mode) +
-           ",\"drop_played\":" + Bool(s.drop_played);
+           ",\"drop_played\":" + Bool(s.drop_played) + ",\"skip_playing\":" + Bool(s.skip_playing);
 }
 
 std::string Capitalized(std::string_view text) {
@@ -202,6 +207,7 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
         if (const std::string who = PanelsInTheWay(); !who.empty()) return who + " has their menu open. Close it first";
     }
     queue_screen_.reset();
+    backing_out_.reset();
     starting_ = entry;
     starts_++;
     auto_done_ = true;
@@ -222,7 +228,10 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
         return Same(host_token, t);
     });
     const Guest* me = queue_.ByToken(args.Text("me"));
-    if (me) caller.guest = me->id;
+    if (me) {
+        caller.guest = me->id;
+        seen_[me->id] = now;
+    }
     const bool blocked = me && me->blocked;
 
     std::string error, extra;
@@ -257,13 +266,14 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
             error = queue_.Join(args.Text("name"), token, client, id);
             if (error.empty()) {
                 caller.guest = id;
+                seen_[id] = now;
                 extra = ",\"token\":" + JsonString(token);
             }
         }
     } else if (!caller.guest) {
         error = "Enter your name first";
     } else {
-        error = GuestCall(what, args, caller.guest);
+        error = GuestCall(what, args, caller.guest, now);
     }
     return std::string("{\"ok\":") + (error.empty() ? "true" : "false,\"error\":" + JsonString(error)) + extra +
            ",\"state\":" + StateJson(caller, now) + "}";
@@ -278,7 +288,7 @@ void Party::SetDifficulties(const CallArgs& args, int guest) {
     }
 }
 
-std::string Party::GuestCall(std::string_view what, const CallArgs& args, int guest) {
+std::string Party::GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now) {
     if (what == "add") {
         const auto it = by_shortname_.find(args.Text("song"));
         if (it == by_shortname_.end()) return "The game doesn't have that song";
@@ -322,6 +332,23 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         control_.Alert(alerts, "Notifications are on", "You'll get one like this when your song is up.");
         return {};
     }
+    if (what == "not_ready") {
+        const int entry = args.Int("entry");
+        const Entry* e = queue_.Get(entry);
+        if (!e) return "That song is no longer in the queue";
+        const Guest* me = queue_.Find(guest);
+        if (e->by != guest && std::ranges::none_of(e->slots, [&](const Slot& s) { return s.guest == guest; })) {
+            return "Only those playing it or whoever picked it can do that";
+        }
+        return NotReady(entry, guest, me->name, now);
+    }
+    if (what == "skip") {
+        // the song on their screen, in case it has just changed
+        if (args.Int("entry") != Skipping(now).entry) return "That song has gone";
+        return VoteToSkip(guest, args.Bool("on"), now);
+    }
+    if (what == "put_back") return queue_.PutBack(args.Int("entry"), guest, false);
+    if (what == "forget_skipped") return queue_.ForgetSkipped(args.Int("entry"), guest, false);
     if (what == "seen_notes") {
         queue_.ClearNotes(guest);
         return {};
@@ -370,6 +397,13 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     if (what == "clear_history") return queue_.ClearHistory(), std::string();
     if (what == "new_party") return list_.Clear(), queue_.StartOver(), std::string();
     if (what == "play_again") return queue_.PlayAgain(entry);
+    if (what == "not_ready") return NotReady(entry, 0, "The host", now);
+    if (what == "skip") {
+        if (entry != Skipping(now).entry) return "That song has gone";
+        return SkipNow(now);
+    }
+    if (what == "put_back") return queue_.PutBack(entry, 0, true);
+    if (what == "forget_skipped") return queue_.ForgetSkipped(entry, 0, true);
     // the host played it without band3 noticing which song it was
     if (what == "mark_played") {
         const std::string error = queue_.Begin(entry, unix_now);
@@ -423,6 +457,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("part_picks", settings_.part_picks);
         if (args.Has("list_mode")) SetListMode(args.Bool("list_mode"));
         flag("drop_played", settings_.drop_played);
+        flag("skip_playing", settings_.skip_playing);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
         flag("board", settings_.screen.board);
@@ -475,6 +510,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         // the host has taken over, and needs to see the menus
         menus_used_ = now;
         auto_done_ = true;
+        backing_out_.reset();
         pilot_.Cancel();
         return control_.Press(args.Int("player", settings_.menu_player), *button) ? std::string() : "That player's controller isn't connected";
     }
@@ -540,6 +576,192 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         return {};
     }
     return "Unknown action";
+}
+
+// ---- putting songs off and skipping them
+
+int Party::ActivePhones(Clock::time_point now) const {
+    return static_cast<int>(std::ranges::count_if(queue_.Guests(), [&](const Guest& g) {
+        const auto seen = seen_.find(g.id);
+        return !g.blocked && seen != seen_.end() && now - seen->second < kActive;
+    }));
+}
+
+int Party::VoterOnPad(int pad) const {
+    const int guest = pad_guests_[static_cast<size_t>(pad)];
+    const auto& current = queue_.Current();
+    const bool theirs = guest && current &&
+                        std::ranges::any_of(current->slots, [&](const Slot& s) { return s.guest == guest; });
+    return theirs ? guest : -pad - 1;
+}
+
+std::string Party::VoterName(int voter) const {
+    const Guest* g = queue_.Find(voter);
+    return g ? g->name : "Player " + std::to_string(-voter);
+}
+
+std::set<int> Party::Players() const {
+    std::set<int> out;
+    for (size_t pad = 0; pad < game_.band.size(); pad++) {
+        if (game_.band[pad].place.joined) out.insert(VoterOnPad(static_cast<int>(pad)));
+    }
+    if (queue_.Current()) {
+        // such as one singing on their phone
+        for (const Slot& s : queue_.Current()->slots) {
+            const Guest* g = queue_.Find(s.guest);
+            if (g && !g->blocked && !g->token.empty()) out.insert(g->id);
+        }
+    }
+    return out;
+}
+
+Party::SkipVote Party::Skipping(Clock::time_point now) const {
+    SkipVote out;
+    const auto count = [&](const auto& counts) {
+        return static_cast<int>(std::ranges::count_if(skip_votes_, counts));
+    };
+    const auto guest = [](int voter) { return voter > 0; };
+    std::string of;
+    const std::set<int> players = was_in_song_ ? Players() : std::set<int>();
+    if (was_in_song_) {
+        out.playing = true;
+        out.open = settings_.skip_playing && !ending_;
+        if (queue_.Current()) out.entry = queue_.Current()->id;
+        out.crowd = std::ranges::none_of(players, guest);
+        of = "playing " + game_.shortname;
+    } else {
+        const std::vector<int> order = Waiting();
+        if (order.empty()) return out;
+        out.open = out.crowd = true;
+        out.entry = order.front();
+        of = "next " + std::to_string(out.entry);
+    }
+    if (out.crowd) out.needed = std::max(2, (ActivePhones(now) + 1) / 2);
+    else out.needed = static_cast<int>(players.size()) / 2 + 1;
+    if (of != skip_of_) return out;
+    if (out.crowd) out.votes = count(guest);
+    else out.votes = count([&](int voter) { return players.contains(voter); });
+    return out;
+}
+
+bool Party::MaySkipSong(const SkipVote& vote, int voter) const {
+    return vote.open && (vote.crowd || Players().contains(voter));
+}
+
+std::string Party::VoteToSkip(int voter, bool on, Clock::time_point now) {
+    SkipVote vote = Skipping(now);
+    if (!vote.playing && !vote.entry) return "The queue is empty";
+    if (!vote.open) return ending_ ? "The song is already ending" : "The host turned off ending songs";
+    if (voter > 0 && !MaySkipSong(vote, voter)) return "Only the people playing can end this song";
+    if (!vote.playing && on && queue_.Get(vote.entry)->by == voter) return SkipNow(now);
+    const std::string of = vote.playing ? "playing " + game_.shortname : "next " + std::to_string(vote.entry);
+    if (of != skip_of_) {
+        skip_of_ = of;
+        skip_votes_.clear();
+    }
+    if (on) skip_votes_.insert(voter);
+    else skip_votes_.erase(voter);
+    Touch();
+    vote = Skipping(now);
+    bool enough = vote.votes >= vote.needed;
+    if (vote.playing && vote.crowd) {
+        // the band's own controllers, with no guests on the song
+        const auto held = std::ranges::count_if(skip_votes_, [](int v) { return v < 0; });
+        const auto band = static_cast<std::ptrdiff_t>(Players().size());
+        if (held > band / 2) enough = true;
+        else if (voter < 0) vote.votes = static_cast<int>(held), vote.needed = static_cast<int>(band / 2 + 1);
+    }
+    if (enough) return SkipNow(now);
+    if (on && vote.playing) {
+        control_.Announce(VoterName(voter) + " wants to end this song",
+                          std::to_string(vote.votes) + " of " + std::to_string(vote.needed) +
+                              " votes" + (Lock(now).lock ? ". Hold Back for 2 seconds to agree" : ""), {});
+    }
+    return {};
+}
+
+std::string Party::SkipNow(Clock::time_point now) {
+    skip_votes_.clear();
+    skip_of_.clear();
+    Touch();
+    if (was_in_song_) {
+        if (ending_) return "The song is already ending";
+        control_.Announce("Skipped " + game_.title, "Back to the songs", {});
+        if (queue_.Current()) queue_.Skip(queue_.Current()->id);
+        ending_ = now;
+        control_.EndSong();
+        return {};
+    }
+    const std::vector<int> order = Waiting();
+    if (order.empty()) return "The queue is empty";
+    const std::string title = queue_.Get(order.front())->song.title;
+    if (std::string why = CallOff(order.front(), now); !why.empty()) return why;
+    queue_.Skip(order.front());
+    const Entry* next = order.size() > 1 ? queue_.Get(Waiting().front()) : nullptr;
+    control_.Announce("Skipped " + title, next ? "Up next: " + next->song.title : "The queue is empty",
+                      next ? Lineup(*next) : std::string());
+    return {};
+}
+
+std::string Party::CallOff(int entry, Clock::time_point now) {
+    if (starting_ == entry && !was_in_song_) {
+        const bool choosing = named_screen_ == "part_difficulty_screen";
+        if (!pilot_.Busy() && !choosing && named_screen_ != "song_select_screen" &&
+            !named_screen_.starts_with("main_hub") && !Autopilot::AfterSong(named_screen_)) {
+            return "It's too late: the song is starting";
+        }
+        // the pilot may have just picked it
+        if (pilot_.Busy() || choosing) backing_out_ = now;
+        backed_out_.reset();
+        pilot_.Cancel();
+        starting_ = 0;
+    }
+    // what's next then starts after the whole wait
+    auto_done_ = auto_running_ = false;
+    auto_since_.reset();
+    return {};
+}
+
+std::string Party::NotReady(int entry, int guest, const std::string& who, Clock::time_point now) {
+    const std::vector<int> order = Waiting();
+    if (order.empty() || order.front() != entry) return "That song isn't next";
+    if (std::string why = CallOff(entry, now); !why.empty()) return why;
+    if (order.size() < 2) {
+        // nothing to play meanwhile: it waits again
+        Touch();
+        control_.Announce(who + " isn't ready", "Waiting a little longer", {});
+        return {};
+    }
+    const std::string title = queue_.Get(entry)->song.title;
+    queue_.Postpone(entry, guest, who);
+    const Entry& next = *queue_.Get(Waiting().front());
+    control_.Announce("Up next: " + next.song.title, title + " will be later: " + who + " isn't ready", Lineup(next));
+    return {};
+}
+
+void Party::PadNotReady(int pad, Clock::time_point now) {
+    const std::vector<int> order = Waiting();
+    if (was_in_song_ || order.empty()) return;
+    const Entry& e = *queue_.Get(order.front());
+    const int guest = pad_guests_[static_cast<size_t>(pad)];
+    const bool theirs = guest && std::ranges::any_of(e.slots, [&](const Slot& s) { return s.guest == guest; });
+    NotReady(e.id, theirs ? guest : 0, VoterName(theirs ? guest : -pad - 1), now);
+}
+
+void Party::PadSkip(int pad, Clock::time_point now) {
+    if (was_in_song_) VoteToSkip(VoterOnPad(pad), true, now);
+}
+
+std::string Party::SkipJson(const Caller& caller, Clock::time_point now) const {
+    const SkipVote vote = Skipping(now);
+    if (!vote.playing && !vote.entry) return "null";
+    const Entry* e = queue_.Get(vote.entry);
+    return "{\"entry\":" + std::to_string(vote.entry) + ",\"playing\":" + Bool(vote.playing) +
+           ",\"votes\":" + std::to_string(vote.votes) + ",\"needed\":" + std::to_string(vote.needed) +
+           ",\"mine\":" + Bool(vote.votes && skip_votes_.contains(caller.guest)) +
+           ",\"allowed\":" + Bool(caller.guest && MaySkipSong(vote, caller.guest)) +
+           ",\"alone\":" + Bool(!vote.playing && caller.guest && e && e->by == caller.guest) +
+           ",\"ending\":" + Bool(vote.playing && ending_) + "}";
 }
 
 // ---- following the game
@@ -652,6 +874,8 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
         }
         starting_ = 0;
         queue_screen_.reset();
+        backing_out_.reset();
+        ending_.reset();
         pilot_.Cancel();
     }
     // over once the game is back at its song list or the main menu: until
@@ -670,7 +894,8 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
         const Entry* started = queue_.Get(starting_);
         if (started && game_.screen == "part_difficulty_screen") {
             const std::string lineup = Lineup(*started);
-            control_.Announce(started->song.title, lineup.empty() ? "Grab an instrument" : lineup, {});
+            control_.Announce(started->song.title, lineup.empty() ? "Grab an instrument" : lineup,
+                              Lock(now).lock ? "Not ready? Hold Red for 2 seconds" : "");
         }
         if (settings_.list_mode && list_.Songs().empty() && game_.screen == "song_select_screen" && !game_.url.empty()) {
             control_.Announce("The song list is empty", "Scan the QR code to add songs", {});
@@ -682,7 +907,9 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
     if (in_song && queue_.Current()) NotePadGuests(*queue_.Current(), game_.band, pad_guests_);
     if (in_song) results_since_.reset();
     else if (results && !results_since_) results_since_ = now;
-    AutoStart(in_song, results || game_.screen == "song_select_screen", now);
+    // the game didn't leave it: it can be asked again
+    if (ending_ && (game_.screen == "song_select_screen" || (in_song && now - *ending_ > kEndSong))) ending_.reset();
+    AutoStart(in_song, results || game_.screen == "song_select_screen" || (ending_ && game_.screen == "main_hub_screen"), now);
     was_in_song_ = in_song;
     if (!Soon()) {
         said_soon_ = false;
@@ -752,6 +979,12 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
         pilot_.Cancel("The song was removed from the queue");
     }
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
+    if (backing_out_ && now - *backing_out_ > kBackOut) backing_out_.reset();
+    if (backing_out_ && !starting_ && game_.screen == "part_difficulty_screen" &&
+        (!backed_out_ || now - *backed_out_ > std::chrono::seconds(2))) {
+        backed_out_ = now;
+        control_.BackOut();
+    }
     AlertUp();
 }
 
@@ -860,6 +1093,14 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
         if (band >= queue_.rules.max_players) song.free.clear();
         song.wait_s = wait_s;
         song.shortname = e.song.shortname;
+        if (n == 0 && !was_in_song_) {
+            const SkipVote skip = Skipping(now);
+            if (skip.votes) {
+                song.note = std::to_string(skip.votes) + " of " + std::to_string(skip.needed) + " votes to skip";
+            } else if (lock.lock && std::ranges::any_of(game_.band, [](const BandMember& m) { return m.place.joined; })) {
+                song.note = "Not ready? Hold Red for 2 seconds";
+            }
+        }
         wait_s += (e.song.length_ms > 0 ? e.song.length_ms / 1000 : kUnknownS) + kBetweenS;
         out.next.push_back(std::move(song));
     }
@@ -878,7 +1119,8 @@ std::string Party::EntryState(const Entry& e, const Caller& caller, bool playing
                       ",\"title\":" + JsonString(e.song.title) + ",\"artist\":" + JsonString(e.song.artist) +
                       ",\"length_ms\":" + std::to_string(e.song.length_ms) + ",\"by\":" + std::to_string(e.by) +
                       ",\"by_name\":" + JsonString(name(e.by)) + ",\"pinned\":" + Bool(queue_.Pinned(e.id)) +
-                      ",\"played_at\":" + std::to_string(e.played_at) + ",\"slots\":[";
+                      ",\"played_at\":" + std::to_string(e.played_at) + ",\"postponed\":" + std::to_string(e.postponed) +
+                      ",\"slots\":[";
     bool first = true;
     for (size_t i = 0; i < kParts; i++) {
         const Part p = static_cast<Part>(i);
@@ -950,6 +1192,14 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
         if (!first) out += ',';
         first = false;
         out += EntryState(*queue_.Get(id), caller, false);
+    }
+    out += "],\"skip\":" + SkipJson(caller, now) + ",\"skipped\":[";
+    first = true;
+    for (const Entry& e : queue_.Skipped()) {
+        if (settings_.list_mode || (!caller.host && (!caller.guest || e.by != caller.guest))) continue;
+        if (!first) out += ',';
+        first = false;
+        out += EntryState(e, caller, true);
     }
     out += "],\"history\":[";
     const auto& history = queue_.History();
@@ -1053,6 +1303,7 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.part_picks = s["part_picks"].Bool(true);
     settings_.list_mode = s["list_mode"].Bool();
     settings_.drop_played = s["drop_played"].Bool();
+    settings_.skip_playing = s["skip_playing"].Bool(true);
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
     settings_.screen.board = s["board"].Bool(true);

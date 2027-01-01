@@ -19,6 +19,13 @@ void SetLockRules(const LockRules& rules);
 bool PressRemote(int player, uint16_t buttons);
 std::array<bool, Remote::kPlayers> ConnectedPads();
 
+// a bit for each controller whose player has held it since this was last asked
+struct PadHolds {
+    uint32_t not_ready = 0;
+    uint32_t skip = 0;
+};
+PadHolds TakeHolds();
+
 // From the game's XInputGetState (src/Hooks/input_lock.cpp), after each read
 // and before band3 adds presses of its own: what of the controller's state the
 // game may see, and the host's presses. `state` null: no controller.

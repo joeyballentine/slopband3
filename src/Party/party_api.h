@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -64,6 +65,7 @@ struct HostSettings {
     // Song list mode (song_list.h). The queue waits, as it was, until it's off
     bool list_mode = false;
     bool drop_played = false;  // songs come off the list once they're played
+    bool skip_playing = true;  // the players can end the song playing
 };
 
 // the game as the pages show it
@@ -98,6 +100,10 @@ public:
         virtual bool Press(int player, uint16_t buttons) = 0;
         // takes a player (1-4) out of the game's band
         virtual void Leave(int player) = 0;
+        // ends the song playing, and back to the song list
+        virtual void EndSong() = 0;
+        // from choosing parts to the song list; nothing anywhere else
+        virtual void BackOut() = 0;
         virtual void Pause() = 0;
         virtual void Resume() = 0;
         virtual void SetVolume(int percent) = 0;
@@ -154,6 +160,11 @@ public:
     // autopilot, starts the next song when it's set to
     void Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now, Clock::time_point now);
 
+    // A player held the button on controller `pad` (0-3) that says they aren't
+    // ready for the next song, or that they'd end the one playing
+    void PadNotReady(int pad, Clock::time_point now);
+    void PadSkip(int pad, Clock::time_point now);
+
     // what the game's screen shows of it (the address and Wi-Fi are the caller's)
     ScreenInfo Screen(Clock::time_point now) const;
 
@@ -179,11 +190,38 @@ private:
         bool host = false;
     };
     std::string HostCall(std::string_view what, const CallArgs& args, Clock::time_point now, int64_t unix_now);
-    std::string GuestCall(std::string_view what, const CallArgs& args, int guest);
+    std::string GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now);
     std::string Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token);
     std::string StateJson(const Caller& caller, Clock::time_point now) const;
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
     std::string StartEntry(int entry, Clock::time_point now);
+    // ---- putting songs off and skipping them
+
+    // The vote to skip: the song playing, by its players, or the next before it
+    // starts, by half the phones. With no guest on the song playing, the phones
+    // can end it too.
+    struct SkipVote {
+        bool open = false;
+        bool playing = false;
+        bool crowd = false;  // it's the phones'
+        int entry = 0;       // 0 for a song that isn't the queue's
+        int votes = 0, needed = 0;
+    };
+    SkipVote Skipping(Clock::time_point now) const;
+    bool MaySkipSong(const SkipVote& vote, int voter) const;
+    // who plays this song: guests by id, and controllers without one as -1 to -4
+    std::set<int> Players() const;
+    int VoterOnPad(int pad) const;
+    std::string VoterName(int voter) const;
+    // guests whose phone has had the page open these last minutes
+    int ActivePhones(Clock::time_point now) const;
+    std::string VoteToSkip(int voter, bool on, Clock::time_point now);
+    std::string SkipNow(Clock::time_point now);
+    std::string NotReady(int entry, int guest, const std::string& who, Clock::time_point now);
+    // an entry the game is on its way to, but not yet loading, doesn't start
+    std::string CallOff(int entry, Clock::time_point now);
+    std::string SkipJson(const Caller& caller, Clock::time_point now) const;
+
     // the song playing or being started; null for none
     const Entry* OnStage() const;
     // tells the phones of those on it that their song is up, once
@@ -249,6 +287,14 @@ private:
     std::optional<Clock::time_point> auto_since_;  // a song has been waiting to start
     bool auto_done_ = false;     // its automatic start was made or called off
     bool auto_running_ = false;  // the autopilot is on one
+    std::unordered_map<int, Clock::time_point> seen_;  // guests' phones
+    std::set<int> skip_votes_;  // voters, as Players() has them
+    std::string skip_of_;       // the song they're about
+    // the song was ended, and the game is leaving it: the next can start from
+    // the main menu, where that may lead
+    std::optional<Clock::time_point> ending_;
+    // the song being started was called off: back out of choosing its parts
+    std::optional<Clock::time_point> backing_out_, backed_out_;
 };
 
 }  // namespace band3::party_queue

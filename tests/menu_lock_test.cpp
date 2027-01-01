@@ -182,3 +182,32 @@ TEST_CASE("The remote's first player is one in the band") {
     CHECK(remote.Update(0, true, now) == 0);
     CHECK(remote.Update(1, true, now) == 0x10);
 }
+
+TEST_CASE("Saying you aren't ready, or skipping, takes a hold") {
+    ButtonHold hold;
+    auto now = ButtonHold::Clock::now();
+    CHECK_FALSE(hold.Update(true, false, now));
+    // where it doesn't count, it hasn't begun
+    CHECK_FALSE(hold.Update(true, false, now + milliseconds(3000)));
+    CHECK_FALSE(hold.Update(true, true, now + milliseconds(4900)));
+    CHECK(hold.Update(true, true, now + milliseconds(5000)));
+    CHECK_FALSE(hold.Update(true, true, now + milliseconds(9000)));  // once
+    CHECK_FALSE(hold.Update(false, true, now + milliseconds(9100)));
+    CHECK_FALSE(hold.Update(true, true, now + milliseconds(9200)));
+    CHECK(hold.Update(true, true, now + milliseconds(11200)));
+
+    LockRules rules;
+    const BandPlace in{true, true, false, false, false}, panel{true, true, false, false, true}, out{true, false};
+    CHECK_FALSE(MayPostpone(Where::kMenus, rules, in));
+    rules.lock = true;
+    CHECK_FALSE(MayPostpone(Where::kMenus, rules, in));
+    CHECK(MayPostpone(Where::kPartSelect, rules, panel));
+    rules.queue_screen = true;
+    CHECK(MayPostpone(Where::kMenus, rules, in));
+    CHECK_FALSE(MayPostpone(Where::kMenus, rules, panel));
+    CHECK_FALSE(MayPostpone(Where::kMenus, rules, out));
+    CHECK_FALSE(MayPostpone(Where::kPlaying, rules, in));
+    CHECK(MaySkip(Where::kPlaying, rules, in));
+    CHECK_FALSE(MaySkip(Where::kPlaying, rules, out));
+    CHECK_FALSE(MaySkip(Where::kPaused, rules, in));
+}

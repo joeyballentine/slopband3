@@ -164,6 +164,10 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         PaintText(dl, At(left, y), kPlain(sub), color::kMuted, line, width);
         y += Px(sub * 1.2f);
         y += Players(dl, left, y, width, song, who, bottom - Px(24));
+        if (!song.note.empty() && y + Px(6 + 21) < bottom - Px(24)) {
+            PaintText(dl, At(left, y + Px(6)), kPlain(21), color::kSoft, song.note, width);
+            y += Px(6 + 21);
+        }
         y += Px(first ? 30 : 16);
         shown++;
     }

@@ -64,6 +64,24 @@ private:
     bool done_ = false;
 };
 
+// A button held long enough to mean it: true once, as the hold completes. One
+// that began where it doesn't count starts when it does. Not thread safe.
+class ButtonHold {
+public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr Clock::duration kHold = std::chrono::seconds(2);
+    bool Update(bool down, bool counts, Clock::time_point now);
+
+private:
+    std::optional<Clock::time_point> since_;
+    bool done_ = false;
+};
+
+// What the band can say from their instruments, held: red, that they aren't
+// ready for the next song, and Back, that they'd end the one playing.
+bool MayPostpone(Where where, const LockRules& rules, const BandPlace& place);
+bool MaySkip(Where where, const LockRules& rules, const BandPlace& place);
+
 // a button of the host's remote ("up", "down", "left", "right", "green",
 // "red", "yellow", "blue", "start", "back"); nullopt for any other
 std::optional<uint16_t> RemoteButton(std::string_view name);
