@@ -185,7 +185,8 @@ function stopPreview() {
   if (player.src.startsWith("blob:")) URL.revokeObjectURL(player.src);
   drawPreviews();
 }
-async function playPreview(id) {
+// `quiet` for one nobody pressed for: it only doesn't play
+async function playPreview(id, quiet) {
   stopPreview();
   const mine = hearing = {id, stop: new AbortController(), loading: true};
   drawPreviews();
@@ -206,7 +207,7 @@ async function playPreview(id) {
   } catch (e) {
     if (hearing !== mine) return;  // stopped, or another song's now
     stopPreview();
-    toast(error);
+    if (!quiet) toast(error);
   }
 }
 function drawPreview(b) {

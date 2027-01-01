@@ -1055,3 +1055,77 @@ TEST_CASE("Not ready, from an instrument") {
     CHECK(Next(r) == "two");
     CHECK(r.game.banners.back() == "Up next: The two|The one will be later: Player 2 isn't ready|");
 }
+
+TEST_CASE("Guests swipe their way to a match") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    const auto swipe = [&](const std::string& me, const std::string& song, const std::string& vote) {
+        return r.Guest(me, "swipe", ",\"song\":\"" + song + "\",\"vote\":" + vote);
+    };
+    CHECK(r.Guest(ann, "state")["state"]["swipes"]["needed"].Number(0) == 3);
+    auto v = r.Guest(ann, "deck", ",\"count\":3,\"have\":[\"two\"]");
+    CHECK(v["cards"].Items().size() == 3);
+    for (const auto& c : v["cards"].Items()) CHECK(c["song"].Text() != "two");
+    CHECK_FALSE(swipe(ann, "one", "\"play\",\"part\":\"keys\"")["ok"].Bool());  // it has none
+    CHECK(swipe(ann, "one", "\"play\",\"part\":\"guitar\",\"difficulty\":{\"guitar\":\"hard\"}")["ok"].Bool());
+    v = r.Guest(bo, "deck", ",\"count\":4");
+    CHECK(v["cards"].Items()[0]["song"].Text() == "one");  // what others like
+    CHECK(v["cards"].Items()[0]["covered"].Items().size() == 1);
+    CHECK(swipe(bo, "one", "\"yes\"")["ok"].Bool());
+    CHECK(r.party.TheQueue().Size() == 0);
+    v = swipe(cy, "one", "\"play\",\"part\":\"drums\"");
+    CHECK(v["match"].Bool());
+    REQUIRE(r.party.TheQueue().Size() == 1);
+    const Entry e = *r.party.TheQueue().Get(r.party.TheQueue().Order()[0]);
+    CHECK(e.by == kEveryone);
+    CHECK(e.At(Part::kGuitar).difficulty == 2);
+    CHECK(v["state"]["queue"].Items()[0]["by_name"].Text() == "everyone");
+    v = r.Guest(ann, "state");
+    CHECK(v["state"]["me"]["notes"].Items()[0].Text() == "It's a match: The one is in the queue. You're on guitar.");
+    CHECK(r.Guest(bo, "state")["state"]["me"]["notes"].Items()[0].Text() == "It's a match: The one is in the queue.");
+    CHECK_FALSE(r.Guest(bo, "unswipe", ",\"song\":\"one\"")["ok"].Bool());
+    // everyone has a turn of their own, beside the requests
+    for (const char* s : {"two", "three"}) CHECK(r.Guest(ann, "add", std::string(",\"song\":\"") + s + "\"")["ok"].Bool());
+    // kept over a restart, and not for another party
+    Rig again;
+    REQUIRE(again.party.Load(r.party.Save(), true));
+    CHECK(again.party.TheQueue().Get(e.id)->by == kEveryone);
+    CHECK(again.party.Save().find("\"swipes\":[[\"one\",1,") != std::string::npos);
+    REQUIRE(again.party.Load(r.party.Save(), false));
+    CHECK(again.party.Save().find("\"swipes\":[]") != std::string::npos);
+    // one that has played isn't shown again
+    r.Play("four");
+    v = r.Guest(bo, "deck", ",\"count\":9");
+    CHECK(v["cards"].Items().empty());
+}
+
+TEST_CASE("The host decides how songs are picked") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    CHECK(r.Host("set", ",\"swipe_only\":true,\"match_yes\":1")["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(r.Host("add", ",\"song\":\"two\"")["ok"].Bool());
+    // without players, a song list takes the yeses alone
+    CHECK(r.Guest(ann, "swipe", ",\"song\":\"one\",\"vote\":\"yes\"")["ok"].Bool());
+    CHECK(r.party.TheQueue().Size() == 1);
+    CHECK(r.Host("set", ",\"list_mode\":true")["ok"].Bool());
+    CHECK(r.Guest(bo, "swipe", ",\"song\":\"one\",\"vote\":\"yes\"")["match"].Bool());
+    REQUIRE(r.party.ListedSongs());
+    CHECK(r.party.ListedSongs()->size() == 1);
+    CHECK(r.Host("state")["state"]["list"].Items()[0]["by_name"].Text() == "everyone");
+    CHECK(r.Host("set", ",\"swiping\":false")["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "swipe", ",\"song\":\"three\",\"vote\":\"yes\"")["ok"].Bool());
+    CHECK(r.Guest(ann, "add", ",\"song\":\"three\"")["ok"].Bool());  // the only way left
+}
+
+TEST_CASE("A swipe from someone who went home doesn't count") {
+    Rig r;
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+    r.Guest(ann, "swipe", ",\"song\":\"one\",\"vote\":\"play\",\"part\":\"guitar\"");
+    r.now += std::chrono::hours(1);
+    r.Guest(bo, "swipe", ",\"song\":\"one\",\"vote\":\"play\",\"part\":\"drums\"");
+    CHECK_FALSE(r.Guest(cy, "swipe", ",\"song\":\"one\",\"vote\":\"yes\"")["match"].Bool());
+    r.Guest(ann, "state");
+    CHECK(r.Guest(cy, "swipe", ",\"song\":\"one\",\"vote\":\"yes\"")["match"].Bool());
+}

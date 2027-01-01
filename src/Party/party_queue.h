@@ -79,9 +79,12 @@ struct Slot {
     int8_t difficulty = kNoDifficulty;
 };
 
+// by nobody in particular: a match (swipes.h)
+inline constexpr int kEveryone = -1;
+
 struct Entry {
     int id = 0;
-    int by = 0;  // the guest who asked; 0 the host
+    int by = 0;  // the guest who asked; 0 the host, kEveryone for a match
     Song song;
     std::array<Slot, kParts> slots;
     int64_t played_at = 0;  // in the history: seconds since 1970
@@ -120,6 +123,8 @@ public:
     void SetBlocked(int guest, bool blocked);
     const std::vector<Guest>& Guests() const { return guests_; }
     void ClearNotes(int guest);
+    // tells them on their phone
+    void Tell(int guest, std::string text);
 
     // The queue. `host` leaves out the rules for guests. `parts`: what the
     // requester plays on it.
@@ -189,6 +194,7 @@ public:
 
 private:
     Entry* Mutable(int entry);
+    void TookTurn(int by);
     // `e` with only the guests still here, and its counts as if it hadn't played
     void Unplay(Entry& e, bool counted);
     int SignUpsBefore(int guest, Part part, int entry, const std::vector<int>& order) const;
@@ -205,7 +211,7 @@ private:
     int next_guest_ = 1;
     int next_entry_ = 1;
     int64_t turns_ = 0;
-    int64_t host_turn_ = 0;
+    int64_t host_turn_ = 0, everyones_turn_ = 0;
     uint64_t revision_ = 1;
 };
 

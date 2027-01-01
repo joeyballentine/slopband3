@@ -18,6 +18,7 @@
     <div class="bar tabs">
       <button type="button" data-tab="queue" aria-pressed="true">Queue</button>
       <button type="button" data-tab="songs" aria-pressed="false">Pick a song</button>
+      <button type="button" data-tab="swipe" aria-pressed="false" hidden>Swipe</button>
     </div>
   </div>
 </header>
@@ -48,6 +49,17 @@
       <div id="played"></div>
     </section>
     <section id="tab-songs" hidden></section>
+    <section id="tab-swipe" hidden>
+      <button id="plays" class="who" type="button"></button>
+      <div id="deck"></div>
+      <div id="votes">
+        <button id="undo" class="plain" type="button">Undo</button>
+        <button id="vote-no" class="plain" type="button">No</button>
+        <button id="vote-play" type="button">I'd play this</button>
+        <button id="vote-yes" class="plain" type="button">I'd hear this</button>
+      </div>
+      <p id="swipe-help" class="muted"></p>
+    </section>
   </div>
 </main>
 <script src="/party/shared.js"></script>
@@ -55,15 +67,18 @@
 "use strict";
 const search = songSearch($("tab-songs"), songSheet);
 
-function show(tab) {
+let tab = "queue";
+function show(to) {
+  tab = to;
   for (const b of document.querySelectorAll("[data-tab]")) {
     b.setAttribute("aria-pressed", b.dataset.tab === tab);
     $("tab-" + b.dataset.tab).hidden = b.dataset.tab !== tab;
   }
   scrollTo(0, 0);
+  if (tab === "swipe") fillDeck();
 }
 for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => show(b.dataset.tab);
-$("first").onclick = () => show("songs");
+$("first").onclick = () => show(state.swipes.only ? "swipe" : "songs");
 
 // ---- who you are
 
@@ -471,6 +486,221 @@ function drawUp() {
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 }
 
+// ---- swiping: no, yes, or that you'd play it
+
+let deck = [], deckAsked = false, deckEmpty = false, swiped = null, heard = 0;
+// previews follow from song to song once one has been played
+let sound = false;
+const plays = () => {
+  const part = kept.get("plays");
+  return state.rules.parts.includes(part) ? part : "";
+};
+const songOf = (id) => songs.find((s) => s.id === id);
+const canPlay = (song) => plays() && song.tiers[PARTS.indexOf(plays())] >= 0;
+
+async function fillDeck() {
+  // what others have added since is no longer to swipe on, but for the one showing
+  const added = addedSongs();
+  deck = deck.filter((c, i) => i === 0 || !added.has(c.song));
+  drawDeck();
+  if (deckAsked || deck.length > 3 || !songs.length) return;
+  deckAsked = true;
+  const reply = await ask("deck", {count: 8, have: deck.map((c) => c.song), part: plays()});
+  deckAsked = false;
+  if (!reply.ok) return;
+  const have = new Set(deck.map((c) => c.song));
+  deck.push(...reply.cards.filter((c) => !have.has(c.song) && songOf(c.song)));
+  deckEmpty = !deck.length;
+  drawDeck();
+}
+
+let deckDrawn = "";
+function drawDeck() {
+  if (leaving) return;
+  const part = plays(), top = deck[0], song = top && songOf(top.song);
+  const now = JSON.stringify([top, part, state.me.difficulty[part], deckEmpty, state.rules.open, state.swipes, state.list_mode, swiped && swiped.song]);
+  if (now === deckDrawn) return;
+  deckDrawn = now;
+  const text = el("div", "info"), face = el("div", "face any");
+  if (part) face.append(icon(part));
+  else face.textContent = "?";
+  text.append(el("div", "title", part ? PART_NAMES[part] + (state.me.difficulty[part] ? " · " + state.me.difficulty[part] : "") : "Choose an instrument"),
+              el("div", "sub", "What you play"));
+  $("plays").replaceChildren(face, text, el("span", "end", part ? "Change" : "Choose"));
+  const open = song && state.rules.open;
+  $("swipe-help").hidden = !open;
+  for (const way of ["no", "play", "yes"]) $("vote-" + way).hidden = !open;
+  $("votes").hidden = !open && !swiped;
+  $("undo").disabled = !swiped;
+  $("undo").setAttribute("aria-label", swiped ? "Undo " + swiped.title : "Undo");
+  if (!open) {
+    $("deck").replaceChildren(el("div", "empty", !state.rules.open ? (state.list_mode ? "The host has closed the song list." : "The host has closed the queue.")
+        : deckEmpty ? "You've been through all the songs." : "Finding songs…"));
+    return;
+  }
+  $("vote-play").disabled = !!part && !canPlay(song);
+  $("vote-play").textContent = part && !canPlay(song) ? "No " + PART_NAMES[part].toLowerCase() : "I'd play this";
+  $("swipe-help").textContent = "Swipe left for no, right to hear it, up to play it. A song goes " + (state.list_mode ? "on the list" : "in the queue") + " with " +
+      state.swipes.needed + (state.swipes.needed === 1 ? " yes" : " yeses") + (state.list_mode ? "." : " and two players.");
+  const old = $("deck").querySelector(".card");
+  if (old && old.dataset.song === song.id) return;
+  const card = el("div", "card random");
+  card.dataset.song = song.id;
+  card.append(art(song.id), el("h2", "", song.title), el("p", "", song.artist),
+              el("p", "muted", [song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")), meters(song.tiers));
+  const likes = [];
+  if (top.yes) likes.push(top.yes + (top.yes === 1 ? " person wants" : " people want") + " this");
+  if (top.covered.length) likes.push(top.covered.map((p) => PART_NAMES[p].toLowerCase()).join(" and ") + " taken");
+  card.append(el("p", "likes", likes.join(" · ")));
+  const hear = previewButton(song.id, song.title, true);
+  const press = hear.onclick;
+  hear.onclick = () => { sound = !(hearing && hearing.id === song.id); press(); };
+  card.append(hear, el("b", "stamp"));
+  drag(card);
+  $("deck").replaceChildren(card);
+  clearTimeout(heard);
+  // not for the ones only passed on the way
+  if (sound) heard = setTimeout(() => { if (tab === "swipe" && deck[0] === top && !document.hidden) playPreview(song.id, true); }, 500);
+}
+
+const STAMPS = {no: "No", yes: "Yes", play: "I'd play"};
+function wayOf(x, y, far) {
+  if (-y > far && -y > Math.abs(x)) return $("vote-play").disabled ? "" : "play";
+  return x > far ? "yes" : x < -far ? "no" : "";
+}
+function drag(card) {
+  let from = null;
+  card.onpointerdown = (e) => {
+    if (e.target.closest("button") || from) return;
+    from = {x: e.clientX, y: e.clientY, id: e.pointerId};
+    card.setPointerCapture(e.pointerId);
+    card.classList.add("held");
+  };
+  card.onpointermove = (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    const x = e.clientX - from.x, y = Math.min(0, e.clientY - from.y);
+    card.style.transform = "translate(" + x + "px," + y + "px) rotate(" + x / 18 + "deg)";
+    const way = wayOf(x, y, 40);
+    card.dataset.way = way;
+    card.querySelector(".stamp").textContent = STAMPS[way] || "";
+  };
+  const end = (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    const way = e.type === "pointerup" ? wayOf(e.clientX - from.x, e.clientY - from.y, 90) : "";
+    from = null;
+    card.classList.remove("held");
+    if (way) return vote(way);
+    card.style.transform = "";
+    card.dataset.way = "";
+  };
+  card.onpointerup = card.onpointercancel = end;
+}
+
+// `then` once they've an instrument, and a difficulty for it
+function playsSheet(then) {
+  sheet((d, close) => {
+    const chips = el("div", "chips");
+    const done = () => { close(); deckDrawn = ""; drawDeck(); if (then) then(); };
+    for (const part of state.rules.parts.filter((p) => !p.startsWith("harm"))) {
+      const c = button("", "chip", async () => {
+        kept.set("plays", part);
+        if (state.me.difficulty[part]) return done();
+        d.replaceChildren(el("h2", "", PART_NAMES[part]), el("h3", "", "What difficulty do you play?"),
+                          difficultyPicker("", (level) => { levels[part] = level; done(); }));
+      });
+      c.append(icon(part), el("b", "", PART_NAMES[part]));
+      c.setAttribute("aria-pressed", part === plays());
+      chips.append(c);
+    }
+    const actions = el("div", "actions");
+    actions.append(button("Cancel", "plain", close));
+    d.append(el("h2", "", "What do you play?"), el("p", "muted", "Swiping up signs you up for it, once enough people want the song."), chips, actions);
+  });
+}
+// chosen here, until a swipe has told the game
+const levels = {};
+$("plays").onclick = () => playsSheet();
+
+let leaving = false;  // the card is on its way out: a second press isn't for the next
+async function vote(way) {
+  if (leaving) return;
+  const top = deck[0], song = top && songOf(top.song);
+  const card = $("deck").querySelector(".card");
+  if (!song) return;
+  if (way === "play" && !plays()) {
+    if (card) card.style.transform = "", card.dataset.way = "";
+    return playsSheet(() => { if (deck[0] === top && canPlay(song)) vote("play"); });
+  }
+  if (way === "play" && !canPlay(song)) return;
+  stopPreview();
+  deck.shift();
+  swiped = {song: song.id, title: song.title, card: top};
+  if (card) {
+    card.dataset.way = way;
+    card.classList.add("gone");
+    leaving = true;
+    await new Promise((done) => setTimeout(done, 170));
+    leaving = false;
+  }
+  fillDeck();
+  const part = plays();
+  const reply = await act("swipe", {song: song.id, vote: way, ...(way === "play" && {part, difficulty: levels[part] ? {[part]: levels[part]} : {}})});
+  if (!reply || !reply.match) return;
+  swiped = null;
+  drawDeck();
+  matchSheet(song);
+}
+function matchSheet(song) {
+  const entry = state.queue.find((e) => e.song === song.id);
+  const mine = entry ? mineIn(entry) : [];
+  sheet((d, close) => {
+    const box = el("div", "random"), actions = el("div", "actions");
+    box.append(el("h2", "", "It's a match!"), art(song.id), el("div", "title", song.title),
+               el("p", "muted", entry ? (mine.length ? "It's in the queue, with you on " + names(mine) + "." : "It's in the queue.") : "It's on the game's song list."));
+    actions.append(button("Keep swiping", "", close), button(state.list_mode ? "Show the list" : "Show in queue", "plain", () => { close(); show("queue"); }));
+    d.append(box, actions);
+  });
+}
+for (const way of ["no", "play", "yes"]) $("vote-" + way).onclick = () => vote(way);
+$("undo").onclick = async () => {
+  const back = swiped;
+  if (!back) return;
+  swiped = null;
+  stopPreview();
+  if (await act("unswipe", {song: back.song})) deck = [back.card, ...deck.filter((c) => c.song !== back.song)];
+  drawDeck();
+};
+// a song found in the list, where that's the way to ask for one
+function swipeSheet(song) {
+  return sheet((d, close) => {
+    d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")),
+             meters(song.tiers), previewButton(song.id, song.title, true));
+    const actions = el("div", "actions");
+    if (addedSongs().has(song.id)) {
+      d.append(el("p", "", state.list_mode ? "Already on the song list." : "Already in the queue."));
+    } else if (!state.rules.open) {
+      d.append(el("p", "muted", state.list_mode ? "The host has closed the song list." : "The host has closed the queue."));
+    } else {
+      const say = async (way) => {
+        close();
+        if (way === "play" && !plays()) return playsSheet(() => canPlay(song) ? say("play") : toast("This song has no " + PART_NAMES[plays()].toLowerCase() + "."));
+        const part = plays();
+        const reply = await act("swipe", {song: song.id, vote: way, ...(way === "play" && {part, difficulty: levels[part] ? {[part]: levels[part]} : {}})});
+        if (!reply) return;
+        deck = deck.filter((c) => c.song !== song.id);
+        if (reply.match) matchSheet(song);
+        else toast("Saved. Others see it when they swipe.");
+      };
+      d.append(el("p", "", "Songs are picked together. It goes " + (state.list_mode ? "on the list" : "in the queue") + " once enough people want it."));
+      const play = button("I'd play this", "", () => say("play"));
+      play.disabled = !!plays() && !canPlay(song);
+      actions.append(play, button("I'd hear this", "plain", () => say("yes")));
+    }
+    actions.append(button("Close", "plain", close));
+    d.append(actions);
+  });
+}
+
 // ---- asking for a song
 
 function listSheet(song) {
@@ -499,6 +729,7 @@ function listSheet(song) {
   });
 }
 function songSheet(song) {
+  if (state.swipes.only) return swipeSheet(song);
   if (state.list_mode) return listSheet(song);
   const there = state.queue.find((e) => e.song === song.id);
   return sheet((d, close) => {
@@ -551,6 +782,8 @@ onState = () => {
   const listing = state.list_mode;
   $("title").textContent = listing ? "Song list" : "Song queue";
   document.querySelector("[data-tab=queue]").textContent = listing ? "Song list" : "Queue";
+  document.querySelector("[data-tab=swipe]").hidden = !state.swipes.on;
+  if (!state.swipes.on && tab === "swipe") show("queue");
   const notes = JSON.stringify([me.notes, me.blocked, state.rules.open, listing]);
   if (notes !== notesDrawn) {
     notesDrawn = notes;
@@ -570,7 +803,12 @@ onState = () => {
   drawQueue();
   drawUp();
   search.update();
-  loadSongs().then((fresh) => { if (fresh) search.update(); });
+  if (tab === "swipe") fillDeck();
+  loadSongs().then((fresh) => {
+    if (!fresh) return;
+    search.update();
+    if (tab === "swipe") fillDeck();
+  });
 };
 onOffline = (count, off) => {
   $("offline").hidden = count < 2;

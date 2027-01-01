@@ -159,6 +159,7 @@ add_executable(band3_tests
     main_hub_anim_test.cpp
     party_mode_test.cpp
     party_queue_test.cpp
+    swipes_test.cpp
     menu_lock_test.cpp
     auto_singer_test.cpp
     ambient_test.cpp
@@ -296,6 +297,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Party/song_list.cpp
+    ${BAND3_ROOT}/src/Party/swipes.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp
@@ -503,6 +505,7 @@ add_executable(band3_party_sim
     ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Party/song_list.cpp
+    ${BAND3_ROOT}/src/Party/swipes.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp

@@ -61,7 +61,7 @@ void SongList::Read(const json::Value& list) {
         s.song.artist = v["artist"].Text();
         s.song.length_ms = static_cast<int32_t>(std::clamp(v["length_ms"].Number(0), 0.0, 1e9));
         s.song.parts = static_cast<uint8_t>(static_cast<int>(std::clamp(v["parts"].Number(0), 0.0, 127.0)));
-        if (s.song.shortname.empty() || !Add(static_cast<int>(std::clamp(v["by"].Number(0), 0.0, 1e9)), s.song).empty()) continue;
+        if (s.song.shortname.empty() || !Add(static_cast<int>(std::clamp(v["by"].Number(0), -1.0, 1e9)), s.song).empty()) continue;
         songs_.back().played = v["played"].Bool();
     }
 }

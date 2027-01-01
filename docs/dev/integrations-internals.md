@@ -241,6 +241,9 @@ the song yet. No Fail is `MetaPerformer::IsNoFailActive`'s answer, in `head_to_h
 The queue screen's preview is the game's own `SongPreview`, given the next song
 (`src/Hooks/queue_preview.cpp`), with the final mix low-passed (`src/Audio/mix_low_pass.h`).
 
+`src/Party/swipes` has what guests swiped on and what makes a match. A phone asks for cards with the `deck` call, a few
+at a time, and each `swipe` may answer with `"match":true`.
+
 Ending a song (a skip) opens the overshell's Quit confirmation on a player's panel and answers it with green
 (`EndSong` in `party_band.cpp`), so the standard game and Deluxe each clean up as they do from the pause menu.
 Backing out of the part select is `{overshell end_override_flow 1 TRUE}`, what a panel's Cancel Song runs.

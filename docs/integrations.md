@@ -322,6 +322,21 @@ taken. Each guest can have three songs waiting. All of it can be changed on the 
 list by artist, genre or decade. **Random** brings up one of the listed songs at a time until they
 pick one. The host page's **Add** tab has the same list.
 
+**Swiping.** On the **Swipe** tab guests pick songs together, one card at a time: left or **No**, right or **I'd hear
+this**, and up or **I'd play this** with the instrument they chose. Play the preview on one card and the next ones
+play theirs too. **Undo** brings the last card back.
+
+- A song goes in the queue once enough people want it and two of them would play different parts. They're signed
+  up already, on the difficulty they play. It's picked by "everyone", which takes turns with the guests' own requests.
+- Enough is two people with one or two phones at the party, then three, then a third of the phones at a bigger one. Only phones that had the
+  page open in the last three minutes are counted. **People who have to want a song** in the host page's settings sets a number instead.
+- Songs others want come up first, mixed with new ones at random. The card says how many want it and which
+  parts are taken, not who said no.
+- A yes from someone whose phone hasn't been on the page for half an hour doesn't count.
+- In song list mode a match goes on the song list, and needs no players.
+- **Only add songs by swiping** stops guests adding songs on their own. They can still search, and say they want a song
+  from there. **Let guests swipe on songs** turns swiping off.
+
 **Hearing a song.** The play button on a song's picture plays up to 30 seconds of it on the phone: the part
 the game itself previews. Guests can do this while others play. The first time takes a few seconds, as the
 game's PC reads the song. Songs encrypted in a way band3 can't read have no preview.

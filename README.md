@@ -85,7 +85,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Song requests from a Discord server
 - [Song list mode](docs/integrations.md#song-list-mode): Quickplay's song list starts empty, and guests
   fill it from their phones
-- A [party queue](docs/integrations.md#party-queue): guests scan a QR code to ask for songs and
+- A [party queue](docs/integrations.md#party-queue): guests scan a QR code to ask for songs, swipe on them together and
   sign up for instruments, and you host from your phone, with the instruments locked out of the
   menus
 - A karaoke web page you can pull up on a second screen, tablet, etc.

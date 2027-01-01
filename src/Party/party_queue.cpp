@@ -203,6 +203,11 @@ void Queue::ClearNotes(int guest) {
     Touch();
 }
 
+void Queue::Tell(int guest, std::string text) {
+    Note(guest, std::move(text));
+    Touch();
+}
+
 void Queue::Note(int guest, std::string text) {
     Guest* g = Find(guest);
     // nobody's phone to show it on
@@ -229,7 +234,7 @@ int Queue::FindSong(std::string_view shortname) const {
 }
 
 std::string Queue::Add(int by, const Song& song, const std::vector<Part>& parts, bool host, int* id) {
-    if (by != 0 && !Find(by)) return "No such guest";
+    if (by != 0 && by != kEveryone && !Find(by)) return "No such guest";
     if (song.shortname.empty()) return "No such song";
     if (entries_.size() >= kMaxEntries) return "The queue is full";
     if (!host) {
@@ -256,7 +261,7 @@ std::string Queue::Add(int by, const Song& song, const std::vector<Part>& parts,
     entries_.push_back(entry);
     // the song stays in even if a part can't be had: say why
     std::string problem;
-    if (by != 0) {
+    if (by > 0) {
         for (const Part part : parts) {
             const std::string why = SignUp(entry.id, part, by, host);
             if (problem.empty()) problem = why;
@@ -279,7 +284,7 @@ std::string Queue::Remove(int entry, int guest, bool host) {
     for (const Slot& s : e->slots) {
         if (s.guest != 0 && s.guest != guest) Note(s.guest, e->song.title + " was removed from the queue");
     }
-    if (host && e->by != 0 && e->by != guest &&
+    if (host && e->by > 0 && e->by != guest &&
         std::ranges::none_of(e->slots, [&](const Slot& s) { return s.guest == e->by; })) {
         Note(e->by, e->song.title + " was removed from the queue");
     }
@@ -446,7 +451,7 @@ std::vector<int> Queue::Order() const {
         return out;
     }
     // whose turn it is, as if each song played in turn
-    std::map<int, int64_t> last{{0, host_turn_}};
+    std::map<int, int64_t> last{{0, host_turn_}, {kEveryone, everyones_turn_}};
     for (const Guest& g : guests_) last[g.id] = g.last_turn;
     int64_t turn = turns_;
     for (const int id : pinned_) last[Get(id)->by] = ++turn;
@@ -507,7 +512,7 @@ void Queue::Unplay(Entry& e, bool counted) {
     e.played_at = 0;
     e.postponed = 0;
     const Guest* by = Find(e.by);
-    if (e.by && (!by || by->blocked)) e.by = 0;
+    if (e.by > 0 && (!by || by->blocked)) e.by = 0;
     std::vector<int> done;
     for (Slot& s : e.slots) {
         Guest* g = Find(s.guest);
@@ -569,6 +574,11 @@ std::string Queue::ForgetSkipped(int entry, int guest, bool host) {
 
 // ---- playing
 
+void Queue::TookTurn(int by) {
+    if (Guest* g = Find(by)) g->last_turn = turns_;
+    else (by == kEveryone ? everyones_turn_ : host_turn_) = turns_;
+}
+
 std::string Queue::Begin(int entry, int64_t now) {
     const Entry* found = Get(entry);
     if (!found) return "That song is no longer in the queue";
@@ -577,8 +587,7 @@ std::string Queue::Begin(int entry, int64_t now) {
     std::erase(pinned_, entry);
     std::erase_if(entries_, [&](const Entry& x) { return x.id == entry; });
     turns_++;
-    if (Guest* g = Find(e.by)) g->last_turn = turns_;
-    else host_turn_ = turns_;
+    TookTurn(e.by);
     std::vector<int> counted;
     for (const Slot& s : e.slots) {
         Guest* g = Find(s.guest);
@@ -608,13 +617,12 @@ void Queue::Finish() {
 void Queue::ClearHistory() {
     history_.clear();
     for (Guest& g : guests_) g.last_turn = 0, g.played = 0;
-    host_turn_ = 0;
+    host_turn_ = everyones_turn_ = 0;
     turns_ = 0;
     // whoever's on stage has had a turn
     if (current_) {
         turns_ = 1;
-        if (Guest* g = Find(current_->by)) g->last_turn = 1;
-        else host_turn_ = 1;
+        TookTurn(current_->by);
     }
     Touch();
 }
@@ -647,7 +655,7 @@ void Queue::StartOver() {
 std::string Queue::ToJson() const {
     std::string out = "{\"version\":1,\"next_guest\":" + std::to_string(next_guest_) +
                       ",\"next_entry\":" + std::to_string(next_entry_) + ",\"turns\":" + std::to_string(turns_) +
-                      ",\"host_turn\":" + std::to_string(host_turn_);
+                      ",\"host_turn\":" + std::to_string(host_turn_) + ",\"everyones_turn\":" + std::to_string(everyones_turn_);
     out += std::string(",\"rules\":{\"open\":") + Bool(rules.open) + ",\"fair\":" + Bool(rules.fair) +
            ",\"max_requests\":" + std::to_string(rules.max_requests) +
            ",\"max_signups\":" + std::to_string(rules.max_signups) + ",\"repeats\":" + Bool(rules.repeats) +
@@ -692,6 +700,7 @@ bool Queue::FromJson(std::string_view text) {
     q.rules.max_players = std::clamp(Int(r["max_players"], 4), 1, 4);
     q.turns_ = Int64((*v)["turns"]);
     q.host_turn_ = Int64((*v)["host_turn"]);
+    q.everyones_turn_ = Int64((*v)["everyones_turn"]);
     int top_guest = 0, top_entry = 0;
     for (const json::Value& g : (*v)["guests"].Items()) {
         Guest guest;
@@ -714,7 +723,7 @@ bool Queue::FromJson(std::string_view text) {
     const auto take = [&](const json::Value& value, std::vector<Entry>& into) {
         Entry e = ReadEntry(value);
         if (e.id <= 0 || e.song.shortname.empty()) return;
-        if (!q.Find(e.by)) e.by = 0;
+        if (e.by != kEveryone && !q.Find(e.by)) e.by = 0;
         for (Slot& s : e.slots) {
             if (!q.Find(s.guest)) s = {};
         }

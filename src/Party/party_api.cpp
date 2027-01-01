@@ -38,6 +38,10 @@ constexpr auto kMissPause = std::chrono::seconds(30);
 constexpr size_t kMaxHosts = 8;
 // a phone in a pocket doesn't count towards a vote
 constexpr auto kActive = std::chrono::minutes(3);
+// nor is a song one for someone who has gone home
+constexpr auto kStillHere = std::chrono::minutes(30);
+constexpr int kMatchPlayers = 2;
+constexpr size_t kMaxDeck = 20;
 // how long the game may take to leave a song, or the part select
 constexpr auto kEndSong = std::chrono::seconds(25);
 constexpr auto kBackOut = std::chrono::seconds(10);
@@ -75,7 +79,9 @@ std::string SwitchesJson(const HostSettings& s) {
     return std::string("\"phones_sing\":") + Bool(s.phones_sing) + ",\"notify\":" + Bool(s.notify) +
            ",\"own_characters\":" + Bool(s.own_characters) + ",\"guest_names\":" + Bool(s.guest_names) +
            ",\"part_picks\":" + Bool(s.part_picks) + ",\"list_mode\":" + Bool(s.list_mode) +
-           ",\"drop_played\":" + Bool(s.drop_played) + ",\"skip_playing\":" + Bool(s.skip_playing);
+           ",\"drop_played\":" + Bool(s.drop_played) + ",\"skip_playing\":" + Bool(s.skip_playing) +
+           ",\"swiping\":" + Bool(s.swiping) + ",\"swipe_only\":" + Bool(s.swipe_only) +
+           ",\"match_yes\":" + std::to_string(s.match_yes);
 }
 
 std::string Capitalized(std::string_view text) {
@@ -273,7 +279,11 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
     } else if (!caller.guest) {
         error = "Enter your name first";
     } else {
-        error = GuestCall(what, args, caller.guest, now);
+        if (!shuffled_) {
+            shuffled_ = true;
+            random_.seed(static_cast<unsigned>(unix_now));
+        }
+        error = GuestCall(what, args, caller.guest, now, extra);
     }
     return std::string("{\"ok\":") + (error.empty() ? "true" : "false,\"error\":" + JsonString(error)) + extra +
            ",\"state\":" + StateJson(caller, now) + "}";
@@ -288,7 +298,19 @@ void Party::SetDifficulties(const CallArgs& args, int guest) {
     }
 }
 
-std::string Party::GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now) {
+std::string Party::GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now,
+                             std::string& extra) {
+    if (what == "deck") {
+        extra = DeckJson(args, guest, now);
+        return {};
+    }
+    if (what == "swipe") return SwipeOn(args, guest, now, extra);
+    if (what == "unswipe") {
+        if (!swipes_.Undo(args.Text("song"), guest)) return "It's too late to undo that one";
+        Touch();
+        return {};
+    }
+    if (what == "add" && settings_.swiping && settings_.swipe_only) return "Songs are picked by swiping tonight";
     if (what == "add") {
         const auto it = by_shortname_.find(args.Text("song"));
         if (it == by_shortname_.end()) return "The game doesn't have that song";
@@ -395,7 +417,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     }
     if (what == "clear") return queue_.Clear(), std::string();
     if (what == "clear_history") return queue_.ClearHistory(), std::string();
-    if (what == "new_party") return list_.Clear(), queue_.StartOver(), std::string();
+    if (what == "new_party") return list_.Clear(), swipes_.Clear(), queue_.StartOver(), std::string();
     if (what == "play_again") return queue_.PlayAgain(entry);
     if (what == "not_ready") return NotReady(entry, 0, "The host", now);
     if (what == "skip") {
@@ -418,7 +440,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     }
     if (what == "guest_rename") return queue_.Rename(args.Int("guest"), args.Text("name"));
     if (what == "guest_block") {
-        if (args.Bool("on")) list_.RemoveBy(args.Int("guest"));
+        if (args.Bool("on")) list_.RemoveBy(args.Int("guest")), swipes_.RemoveBy(args.Int("guest"));
         queue_.SetBlocked(args.Int("guest"), args.Bool("on"));
         return {};
     }
@@ -458,6 +480,9 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         if (args.Has("list_mode")) SetListMode(args.Bool("list_mode"));
         flag("drop_played", settings_.drop_played);
         flag("skip_playing", settings_.skip_playing);
+        flag("swiping", settings_.swiping);
+        flag("swipe_only", settings_.swipe_only);
+        number("match_yes", settings_.match_yes, 0, 99);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
         flag("board", settings_.screen.board);
@@ -764,6 +789,134 @@ std::string Party::SkipJson(const Caller& caller, Clock::time_point now) const {
            ",\"ending\":" + Bool(vote.playing && ending_) + "}";
 }
 
+// ---- swiping
+
+std::string Party::ByName(int by) const {
+    const Guest* g = queue_.Find(by);
+    return g ? g->name : by == kEveryone ? "everyone" : "Host";
+}
+
+int Party::YesesNeeded(Clock::time_point now) const {
+    if (settings_.match_yes) return settings_.match_yes;
+    const int phones = ActivePhones(now);
+    return phones <= 2 ? 2 : std::max(3, (phones + 2) / 3);
+}
+
+Swipes::Counts Party::StillHere(Clock::time_point now) const {
+    return [this, now](int guest) {
+        const auto seen = seen_.find(guest);
+        const Guest* g = queue_.Find(guest);
+        return g && !g->blocked && seen != seen_.end() && now - seen->second < kStillHere;
+    };
+}
+
+bool Party::Asked(std::string_view shortname) const {
+    if (!settings_.list_mode) return queue_.FindSong(shortname) != 0;
+    return std::ranges::any_of(list_.Songs(), [&](const ListedSong& s) { return s.song.shortname == shortname; });
+}
+
+std::string Party::SwipeOn(const CallArgs& args, int guest, Clock::time_point now, std::string& extra) {
+    if (!settings_.swiping) return "The host turned off swiping";
+    if (!queue_.rules.open) return settings_.list_mode ? "The host has closed the song list" : "The host has closed the queue";
+    const auto it = by_shortname_.find(args.Text("song"));
+    if (it == by_shortname_.end()) return "The game doesn't have that song";
+    const CatalogSong& song = catalog_[it->second];
+    Swipe swipe{guest, args.Text("vote") != "no", std::nullopt};
+    if (args.Text("vote") == "play") {
+        swipe.part = args.GetPart();
+        if (!swipe.part) return "No such part";
+        if (!(song.song.parts & queue_.rules.parts & Bit(*swipe.part))) return "That song has no part for you";
+        SetDifficulties(args, guest);
+    }
+    const bool open = swipes_.Set(song.song.shortname, swipe);
+    Touch();
+    if (!open || Asked(song.song.shortname)) return {};
+    // in song list mode, the players are whoever picks it in the game
+    if (!swipes_.Match(song.song.shortname, YesesNeeded(now), settings_.list_mode ? 0 : kMatchPlayers, StillHere(now))) return {};
+    MakeMatch(song, guest, now);
+    if (Asked(song.song.shortname)) extra = ",\"match\":true";
+    return {};
+}
+
+void Party::MakeMatch(const CatalogSong& song, int last, Clock::time_point now) {
+    const std::vector<Swipe> yes = swipes_.Yes(song.song.shortname, StillHere(now));
+    int entry = 0;
+    const std::string error = settings_.list_mode ? list_.Add(kEveryone, song.song)
+                                                  : queue_.Add(kEveryone, song.song, {}, true, &entry);
+    // full: the next yes tries again
+    if (!error.empty()) return;
+    swipes_.SetDone(song.song.shortname);
+    std::string lineup;
+    if (entry) {
+        for (const Swipe& s : ShareParts(yes, song.song.parts & queue_.rules.parts)) {
+            // the band may be full
+            queue_.SignUp(entry, *s.part, s.guest, false);
+        }
+        lineup = Lineup(*queue_.Get(entry));
+    }
+    for (const Swipe& s : yes) {
+        if (s.guest == last) continue;
+        std::string on;
+        for (size_t i = 0; entry && i < kParts; i++) {
+            if (queue_.Get(entry)->slots[i].guest == s.guest) on = " You're on " + std::string(PartName(static_cast<Part>(i))) + ".";
+        }
+        queue_.Tell(s.guest, "It's a match: " + song.song.title + " is " +
+                                 (entry ? "in the queue." : "on the song list.") + on);
+    }
+    control_.Announce("It's a match: " + song.song.title, song.song.artist, lineup);
+}
+
+std::string Party::DeckJson(const CallArgs& args, int guest, Clock::time_point now) {
+    const size_t count = static_cast<size_t>(std::clamp(args.Int("count", 8), 1, static_cast<int>(kMaxDeck)));
+    const auto part = args.GetPart();
+    const Swipes::Counts here = StillHere(now);
+    std::set<std::string> used;
+    for (const json::Value& s : args.v["have"].Items()) used.insert(s.Text());
+    for (const int id : Waiting()) used.insert(queue_.Get(id)->song.shortname);
+    if (settings_.list_mode) {
+        for (const ListedSong& s : list_.Songs()) used.insert(s.song.shortname);
+    }
+    const auto fits = [&](const std::string& name) {
+        return !used.contains(name) && !swipes_.Done(name) && !swipes_.Swiped(name, guest);
+    };
+    std::vector<std::string> liked, fresh;
+    for (std::string& name : swipes_.Liked(guest, here)) {
+        if (fits(name) && by_shortname_.contains(name) && liked.size() < count) liked.push_back(std::move(name));
+    }
+    used.insert(liked.begin(), liked.end());
+    // new ones, those with something for them to play first
+    const auto add = [&](bool playable) {
+        if (catalog_.empty()) return;
+        for (size_t tries = 0; tries < 200 && fresh.size() < count; tries++) {
+            const CatalogSong& s = catalog_[random_() % catalog_.size()];
+            if (playable && part && !(s.song.parts & Bit(*part))) continue;
+            if (fits(s.song.shortname)) used.insert(fresh.emplace_back(s.song.shortname));
+        }
+        // few are left: whichever there are
+        const size_t from = random_() % catalog_.size();
+        for (size_t i = 0; i < catalog_.size() && fresh.size() < count; i++) {
+            const CatalogSong& s = catalog_[(from + i) % catalog_.size()];
+            if (playable && part && !(s.song.parts & Bit(*part))) continue;
+            if (fits(s.song.shortname)) used.insert(fresh.emplace_back(s.song.shortname));
+        }
+    };
+    add(true);
+    add(false);
+    // what others like first, and after every two of those a new one
+    std::string out = ",\"cards\":[";
+    size_t given = 0, l = 0, f = 0;
+    while (given < count && (l < liked.size() || f < fresh.size())) {
+        const bool is_new = l == liked.size() || (given % 3 == 2 && f < fresh.size());
+        const std::string& name = is_new ? fresh[f++] : liked[l++];
+        uint8_t covered = 0;
+        const std::vector<Swipe> yes = swipes_.Yes(name, here);
+        for (const Swipe& s : yes) covered |= s.part ? Bit(*s.part) : 0;
+        out += std::string(given++ ? "," : "") + "{\"song\":" + JsonString(name) + ",\"yes\":" + std::to_string(yes.size()) +
+               ",\"covered\":" + PartsJson(covered) + "}";
+    }
+    return out + "]";
+}
+
 // ---- following the game
 
 std::string Party::Lineup(const Entry& entry) const {
@@ -872,6 +1025,8 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
             if (entry) queue_.Begin(entry, unix_now);
             else queue_.Finish();
         }
+        // whoever asked for it, it's had its turn
+        swipes_.SetDone(game_.shortname);
         starting_ = 0;
         queue_screen_.reset();
         backing_out_.reset();
@@ -1111,10 +1266,7 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
 // ---- the state the pages draw
 
 std::string Party::EntryState(const Entry& e, const Caller& caller, bool playing) const {
-    const auto name = [&](int guest) {
-        const Guest* g = queue_.Find(guest);
-        return g ? g->name : std::string("Host");
-    };
+    const auto name = [&](int guest) { return ByName(guest); };
     std::string out = "{\"id\":" + std::to_string(e.id) + ",\"song\":" + JsonString(e.song.shortname) +
                       ",\"title\":" + JsonString(e.song.title) + ",\"artist\":" + JsonString(e.song.artist) +
                       ",\"length_ms\":" + std::to_string(e.song.length_ms) + ",\"by\":" + std::to_string(e.by) +
@@ -1175,14 +1327,15 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
     // without the key, the guests' page doesn't offer notifications
     out += ",\"alert_key\":" + JsonString(settings_.notify ? alert_key_ : "") +
            ",\"phones_sing\":" + Bool(settings_.phones_sing) + ",\"own_characters\":" + Bool(settings_.own_characters) + ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
+    out += std::string(",\"swipes\":{\"on\":") + Bool(settings_.swiping) + ",\"only\":" + Bool(settings_.swiping && settings_.swipe_only) +
+           ",\"needed\":" + std::to_string(YesesNeeded(now)) + "}";
     out += ",\"current\":" + (queue_.Current() ? EntryState(*queue_.Current(), caller, true) : std::string("null"));
     out += std::string(",\"list_mode\":") + Bool(settings_.list_mode) + ",\"list\":[";
     if (settings_.list_mode) {
         for (const ListedSong& s : list_.Songs()) {
-            const Guest* by = queue_.Find(s.by);
             out += std::string(out.back() == '[' ? "" : ",") + "{\"song\":" + JsonString(s.song.shortname) +
                    ",\"title\":" + JsonString(s.song.title) + ",\"artist\":" + JsonString(s.song.artist) +
-                   ",\"by\":" + std::to_string(s.by) + ",\"by_name\":" + JsonString(by ? by->name : "Host") +
+                   ",\"by\":" + std::to_string(s.by) + ",\"by_name\":" + JsonString(ByName(s.by)) +
                    ",\"played\":" + Bool(s.played) + "}";
         }
     }
@@ -1272,7 +1425,7 @@ std::string Party::Save() const {
                       ",\"auto_next\":" + Bool(settings_.auto_next) +
                       ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                       ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "," + SwitchesJson(settings_) +
-                      "},\"list\":" + list_.ToJson() + ",\"pin\":" + JsonString(pin_) +
+                      "},\"list\":" + list_.ToJson() + ",\"swipes\":" + swipes_.ToJson() + ",\"pin\":" + JsonString(pin_) +
                       ",\"hosts\":[";
     for (size_t i = 0; i < hosts_.size(); i++) out += (i ? "," : "") + JsonString(hosts_[i]);
     return out + "]}";
@@ -1304,6 +1457,9 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.list_mode = s["list_mode"].Bool();
     settings_.drop_played = s["drop_played"].Bool();
     settings_.skip_playing = s["skip_playing"].Bool(true);
+    settings_.swiping = s["swiping"].Bool(true);
+    settings_.swipe_only = s["swipe_only"].Bool();
+    settings_.match_yes = std::clamp(static_cast<int>(s["match_yes"].Number(0)), 0, 99);
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
     settings_.screen.board = s["board"].Bool(true);
@@ -1311,9 +1467,11 @@ bool Party::Load(std::string_view text, bool same_party) {
         std::clamp(static_cast<int>(s["spot"].Number(1)), 0, kScreenSpots - 1));
     settings_.screen.size = std::clamp(static_cast<int>(s["spot_size"].Number(1)), 0, 2);
     list_.Read((*v)["list"]);
+    swipes_.Read((*v)["swipes"]);
     if (!same_party) {
         queue_.StartOver();
         list_.Clear();
+        swipes_.Clear();
     }
     pin_ = (*v)["pin"].Text();
     hosts_.clear();

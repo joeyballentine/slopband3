@@ -255,6 +255,37 @@ dialog.tall { height: 88vh; }
 }
 .faces .face { width: 100%; }
 .faces button[aria-pressed=true] { background: var(--bar); color: var(--on-yellow); border-color: rgba(255, 255, 255, .75); }
+/* a song to swipe on */
+#deck { position: relative; }
+.card {
+  position: relative; padding: 12px; background: linear-gradient(120deg, #173a5c, #0c1a45 60%, #0a1030); border: 1px solid var(--edge);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; transition: transform .17s ease-out, opacity .17s;
+}
+.card.held { transition: none; cursor: grabbing; }
+.card.gone { opacity: 0; pointer-events: none; }
+.card.gone[data-way=no] { transform: translateX(-120%) rotate(-14deg) !important; }
+.card.gone[data-way=yes] { transform: translateX(120%) rotate(14deg) !important; }
+.card.gone[data-way=play] { transform: translateY(-90%) !important; }
+.card img { -webkit-user-drag: none; }
+/* all of it on a phone without scrolling */
+.card.random .art { width: min(240px, 20vh); height: min(240px, 20vh); margin: 0 auto 10px; }
+.card.random h2 { min-height: 0; margin: 0 0 6px; }
+.card.random .meters { margin-top: 10px; }
+@media (max-height: 720px) { .card.random .art { width: 14vh; height: 14vh; } }
+.card p { margin-bottom: 4px; }
+.card .likes { min-height: 1.4em; margin: 8px 0 0; color: var(--yellow); }
+.card.random .hear { margin-top: 8px; }
+.card .stamp {
+  position: absolute; top: 20px; left: 50%; transform: translateX(-50%); padding: 8px 16px; pointer-events: none; opacity: 0;
+  background: var(--box); border: 3px solid; font: var(--caps); font-size: 26px; text-transform: uppercase; white-space: nowrap;
+}
+.card[data-way=no] .stamp { opacity: 1; color: var(--devil); }
+.card[data-way=yes] .stamp { opacity: 1; color: #6fdc6f; }
+.card[data-way=play] .stamp { opacity: 1; color: var(--yellow); }
+#votes { display: grid; grid-template-columns: 64px 1fr 1.6fr 1.2fr; gap: 6px; margin: 8px 0; }
+#votes button { padding-inline: 4px; min-height: 56px; font-size: 14px; }
+#swipe-help { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
 /* a random song, large */
 .random { text-align: center; }
 .random .art { width: min(240px, 60vw, 26vh); height: min(240px, 60vw, 26vh); margin: 6px auto 18px; }

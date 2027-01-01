@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@
 #include "party_queue.h"
 #include "party_screen.h"
 #include "song_list.h"
+#include "swipes.h"
 #include "src/Content/character_list.h"
 
 // What the party pages (web/party.html, host.html, board.html) say to band3
@@ -66,6 +68,9 @@ struct HostSettings {
     bool list_mode = false;
     bool drop_played = false;  // songs come off the list once they're played
     bool skip_playing = true;  // the players can end the song playing
+    bool swiping = true;       // guests can swipe on songs
+    bool swipe_only = false;   // and that's the only way to ask for one
+    int match_yes = 0;         // yeses a match takes; 0 goes by how many phones there are
 };
 
 // the game as the pages show it
@@ -190,7 +195,8 @@ private:
         bool host = false;
     };
     std::string HostCall(std::string_view what, const CallArgs& args, Clock::time_point now, int64_t unix_now);
-    std::string GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now);
+    // `extra`: more of the reply's JSON
+    std::string GuestCall(std::string_view what, const CallArgs& args, int guest, Clock::time_point now, std::string& extra);
     std::string Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token);
     std::string StateJson(const Caller& caller, Clock::time_point now) const;
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
@@ -222,6 +228,18 @@ private:
     std::string CallOff(int entry, Clock::time_point now);
     std::string SkipJson(const Caller& caller, Clock::time_point now) const;
 
+    // ---- swiping (swipes.h)
+    std::string SwipeOn(const CallArgs& args, int guest, Clock::time_point now, std::string& extra);
+    // songs for a guest to swipe on next, without those in `have`
+    std::string DeckJson(const CallArgs& args, int guest, Clock::time_point now);
+    int YesesNeeded(Clock::time_point now) const;
+    // a guest who's still at the party, by their phone
+    Swipes::Counts StillHere(Clock::time_point now) const;
+    void MakeMatch(const CatalogSong& song, int last, Clock::time_point now);
+    // it's waiting, or on the list
+    bool Asked(std::string_view shortname) const;
+    std::string ByName(int by) const;
+
     // the song playing or being started; null for none
     const Entry* OnStage() const;
     // tells the phones of those on it that their song is up, once
@@ -252,6 +270,9 @@ private:
     Control& control_;
     Queue queue_;
     SongList list_;
+    Swipes swipes_;
+    std::minstd_rand random_;
+    bool shuffled_ = false;  // random_ has been seeded
     std::string list_song_;  // the one playing, whoever's it is
     HostSettings settings_;
     Autopilot pilot_;

@@ -17,7 +17,7 @@ namespace band3::party_queue {
 
 struct ListedSong {
     Song song;
-    int by = 0;  // the guest who added it; 0 the host
+    int by = 0;  // the guest who added it; 0 the host, kEveryone for a match
     bool played = false;
 };
 
