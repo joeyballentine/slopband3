@@ -238,6 +238,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `ingame_sounds`<br>In-game sounds | `rb3` | `rb3` Rock Band 3, `classic` Classic (Rock Band 1 and 2) | Choose the sounds during songs (misses, failing out, being saved, overdrive, the count-in clicks): rb3 (Rock Band 3's) or classic (Rock Band 1 and 2's, from sfx/classic/gen/ingame_bank.milo_xbox in the game folder, with Rock Band 3's for any they didn't have). Applies the next time the game loads its sounds |
 | `overdrive_audio`<br>Louder overdrive | `true` | `true`, `false` | Make a player's part a little louder in overdrive, with some reverb (drums, keys, pro guitar and vocals; the game has its own for guitar), and the crowd louder. A part without audio of its own in the song only raises the crowd |
 
+### Ambient mode
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `ambient_idle_minutes`<br>Start after | `3` | `0` to `120` (min); `0` Never by itself | Play random songs without their vocals, with a screensaver, after this many minutes in the menus with nobody doing anything. Any button, key or the mouse ends it. 0 = only when the party queue's host page starts it |
+| `ambient_volume`<br>Song volume | `70` | `0` to `100` (%) | Set how loud ambient mode's songs are, in percent of the volume songs play at |
+
 ### Microphones
 
 | Setting | Default | Takes | What it does |

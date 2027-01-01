@@ -32,6 +32,8 @@ constexpr Choice kLanguages[] = {
 constexpr Choice kOnWhenFalse[] = {{"false", "On"}, {"true", "Off"}};
 
 // music_video_venue_chance's
+constexpr Choice kAmbientNever[] = {{"0", "Never by itself"}};
+
 constexpr Choice kVideoVenueChances[] = {
     {"0", "Never"},
     {"25", "A quarter of the time"},
@@ -783,6 +785,15 @@ constexpr Setting kSettings[] = {
      .label = "Louder overdrive", .widget = kCheckbox,
      .about = "Make a player's part louder in overdrive, with some reverb, and the crowd cheer "
               "louder."},
+    {.cvar = "ambient_idle_minutes", .category = kAudio, .section = "Ambient mode",
+     .label = "Start after", .widget = kIntStepper, .choices = kAmbientNever,
+     .range = Range{0, 120, 1}, .unit = "min",
+     .about = "Play random songs without vocals, with a screensaver, when nobody has touched the "
+              "menus for this long. Press any button to end it. The party queue's host page can "
+              "start it too."},
+    {.cvar = "ambient_volume", .category = kAudio, .section = "Ambient mode",
+     .label = "Song volume", .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%",
+     .about = "Set how loud ambient mode's songs are, next to the songs you play."},
     {.cvar = "usb_mic_devices", .category = kAudio, .section = "Microphones",
      .label = "Microphones", .widget = kMicSlots, .shown_when = kWithUsbMics,
      .about = "Choose the microphone each singer uses. With none chosen, the first singer uses "

@@ -10,6 +10,7 @@
 #include <mutex>
 #include <optional>
 #include "generated/band3_init.h"
+#include "src/Ambient/ambient.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -100,7 +101,8 @@ static std::array<std::atomic<bool>, rex::input::kMaxGuestUsers> g_gamepad_guita
 // (song_pause.h). song_pause goes first: it says whether a song is on the
 // screen, which the mouse's presses stop for. Before either, the party queue's
 // host mode takes out what the instruments may not press (party_input.h), so
-// it never holds up band3's own presses.
+// it never holds up band3's own presses. First of all, ambient mode takes out
+// the press that ends it (ambient.h).
 extern "C" void __imp__rex_sub_8283FB80(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(rex_sub_8283FB80) {
     const uint32_t user = ctx.r3.u32;
@@ -118,6 +120,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
             band3::input::StoreGamepad(pad, read->gamepad);
         }
     }
+    band3::ambient::OnPadRead(user, read);
     band3::party_queue::OnPadRead(user, read, base);
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);

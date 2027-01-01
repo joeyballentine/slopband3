@@ -576,6 +576,24 @@ the warp style shows in its place, and the log says why (`MilkDrop: ...`). On ot
 band3 looks for the system's libprojectM-4; projectM 4.1 works on Linux, with the presets on
 projectM's own clock.
 
+## Ambient mode
+
+Left alone in the menus or at a song's results for three minutes, the game plays random songs
+without their vocals, a little quieter than usual, in place of the menu music or the highlighted
+song's preview. A screensaver covers the screen: the [visualizer](#visualizers) drawn from the song
+playing, with its title and artist moving about. Any button, key or the mouse ends it, and that
+press does nothing else. It doesn't start during a song, even a paused one.
+
+- **When it starts** is `ambient_idle_minutes` (Settings > Audio > Ambient mode, **Start after**), 0
+  for never by itself. The party queue's [host page](integrations.md#party-queue) can start and stop
+  it at any time between songs.
+- **How loud** is `ambient_volume`, in percent of the volume songs play at (70).
+- **The songs** are all those in your Music Library, each once before any repeats. Songs whose vocals
+  aren't on channels of their own are passed over, as band3 can't take the vocals out. So are those
+  it can't decrypt. The log says which (`Ambient mode: passing over ...`).
+- **The look** follows `visualizer_style` and `visualizer_intensity`, whether or not `visualizers` is
+  on, and always keeps flashing down. The screensaver shows in band3's window, not on a CRT or in VR.
+
 ## Loose files (mods)
 
 As with RB3Enhanced, a file on disk replaces the same file in the ARK, so mods such as custom

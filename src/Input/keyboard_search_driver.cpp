@@ -9,6 +9,7 @@
 #include <atomic>
 #include <deque>
 #include <mutex>
+#include "src/Ambient/ambient.h"
 #include "src/Input/input_system.h"
 
 namespace band3::input {
@@ -102,6 +103,11 @@ public:
     }
 
     void OnKeyDown(KeyEvent& e) override {
+        // the key that ends ambient mode is only that
+        if (ambient::Wake()) {
+            e.set_handled(true);
+            return;
+        }
         const Mode mode = Current();
         const auto vk = static_cast<uint16_t>(e.virtual_key());
         const keyboard_search::DownAction action = keyboard_search::OnKeyDown(

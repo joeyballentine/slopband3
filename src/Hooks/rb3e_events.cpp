@@ -197,7 +197,8 @@ void RecordSong(const SongInfo& song) {
 }
 
 // GameState is kept for the test harness, the web server's /status and Home
-// Assistant
+// Assistant, but for the screen and whether a song is on, which ambient mode
+// goes by whatever else is on
 bool Recording() {
     return band3::test::Enabled() || band3::http::Enabled() || band3::ha::Configured();
 }
@@ -292,6 +293,7 @@ extern "C" REX_FUNC(Game____ct)
     bool video = band3::video::MusicVideosOn();
     bool visualizer = band3::visualizer::Wanted();
     bool song_names = band3::online::SongNamesOn();
+    band3::test::GameState::Get().SetInGame(true);
     if (events || discord || scrobble || record || video || visualizer || song_names) {
         SongInfo song = ReadSongInfo(ctx, base);
         band3::events::BandInfo band = ReadBandInfo(ctx, base);
@@ -302,7 +304,6 @@ extern "C" REX_FUNC(Game____ct)
             RecordSong(song);
             RecordBand(band);
             band3::test::GameState::Get().SetHarmonies(ReadHarmonies(ctx, base));
-            band3::test::GameState::Get().SetInGame(true);
         }
 
         if (events) {
@@ -383,7 +384,6 @@ extern "C" REX_FUNC(PresenceMgr__SetSongID)
 extern "C" REX_FUNC(PresenceMgr__UpdatePresence)
 {
     const bool events = band3::events::Enabled();
-    const bool record = Recording();
     {
         uint32_t screen = Load32(base, kTheBandUI + kBandUI_CurrentScreen);
         uint32_t name = screen ? Load32(base, screen + kUIScreen_Name) : 0;
@@ -392,7 +392,7 @@ extern "C" REX_FUNC(PresenceMgr__UpdatePresence)
         if (name && events) {
             band3::events::SendString(band3::events::kScreenName, GuestStr(base, name));
         }
-        if (name && record) band3::test::GameState::Get().SetScreen(GuestStr(base, name));
+        if (name) band3::test::GameState::Get().SetScreen(GuestStr(base, name));
     }
     __imp__PresenceMgr__UpdatePresence(ctx, base);
 }

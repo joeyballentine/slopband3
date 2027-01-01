@@ -324,6 +324,10 @@ pick one. The host page's **Add** tab has the same list.
 and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
 songs, puts anyone on any instrument, adds people without a phone and blocks guests.
 
+**Start ambient mode** on the host page plays random songs without vocals under a screensaver, for
+before the party or a break ([details](settings.md#ambient-mode)). It ends when you stop it, a song
+starts or someone uses the menus. While the menus are locked, the players' buttons don't end it.
+
 **Between songs** the next song starts by itself, 20 seconds after the results show. It also does
 from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
 connected, and doesn't leave the main menu: open the song list first. Pressing a button on the

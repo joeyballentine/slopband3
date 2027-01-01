@@ -78,6 +78,7 @@ struct GameView {
     std::string venue;
     std::vector<std::string> venues;  // the choices
     std::string url;  // where a phone opens the guests' page; empty when none can
+    bool ambient = false;  // src/Ambient/ambient.h's
 };
 
 class Party {
@@ -98,6 +99,8 @@ public:
         virtual void SetMuted(bool muted) = 0;
         // false for a venue that isn't one of the choices
         virtual bool SetVenue(const std::string& venue) = 0;
+        // ambient mode; false when it can't come on here
+        virtual bool SetAmbient(bool on) = 0;
         // 128 random bits as hex
         virtual std::string NewToken() = 0;
         // a banner on the game's screen

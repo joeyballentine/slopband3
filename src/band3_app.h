@@ -41,6 +41,8 @@
 #include "settings.h"
 #include "stall_watch.h"
 #include "steam_deck.h"
+#include "Ambient/ambient.h"
+#include "Ambient/ambient_dialog.h"
 #include "Audio/pw_audio.h"
 #include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
@@ -252,6 +254,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
   // the party queue on the game's screen, see src/Party/party_screen_dialog.h
   std::unique_ptr<band3::party_queue::PartyScreenDialog> party_screen_;
+  // ambient mode's screensaver, see src/Ambient/ambient_dialog.h
+  std::unique_ptr<band3::ambient::AmbientDialog> ambient_;
   // Head to Head's gauge between the highways, see src/Hooks/head_to_head_gauge_dialog.h
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
@@ -672,6 +676,7 @@ class Band3App : public rex::ReXApp {
     band3::online::Start();
     band3::content::StartLiveContent(runtime()->file_system());
     band3::content::StartGameSongSnapshot();
+    band3::ambient::Start();
     band3::discord::Start();
     band3::scrobble::Start(path_defaults_.config_path);
     // where Deluxe's settings band3 takes over are saved, the first start
@@ -745,6 +750,7 @@ class Band3App : public rex::ReXApp {
     native_view_.reset();
     // its caption's textures, before the GPU device goes
     song_pick_qr_.reset();
+    ambient_.reset();
     head_to_head_gauge_.reset();
     achievement_icons_.reset();
     band3::render::GpuRenderer::Get().Shutdown();
@@ -767,6 +773,9 @@ class Band3App : public rex::ReXApp {
           drawer, [this] { return immediate_drawer(); });
       // after it: its board covers that code
       party_screen_ = std::make_unique<band3::party_queue::PartyScreenDialog>(drawer);
+      // and its screensaver covers both
+      ambient_ = std::make_unique<band3::ambient::AmbientDialog>(
+          drawer, [this] { return immediate_drawer(); });
       // under band3's pause menu, its settings (the SDK's page among them) and
       // the Rooms menu too
       head_to_head_gauge_ = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
@@ -823,6 +832,7 @@ class Band3App : public rex::ReXApp {
       achievement_icons_.reset();
       song_pick_qr_.reset();
       party_screen_.reset();
+      ambient_.reset();
       head_to_head_gauge_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();

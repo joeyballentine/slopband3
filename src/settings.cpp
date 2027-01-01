@@ -593,6 +593,17 @@ REXCVAR_DEFINE_INT32(game_volume, 125, "Band3/Audio",
     "usb_mic_monitor. Home Assistant's Volume is applied on top")
     .range(0, 200);
 
+// Ambient mode (src/Ambient/ambient.h)
+REXCVAR_DEFINE_INT32(ambient_idle_minutes, 3, "Band3/Audio",
+    "Play random songs without their vocals, with a screensaver, after this many minutes in the "
+    "menus with nobody doing anything. Any button, key or the mouse ends it. 0 = only when the "
+    "party queue's host page starts it")
+    .range(0, 120);
+
+REXCVAR_DEFINE_INT32(ambient_volume, 70, "Band3/Audio",
+    "Set how loud ambient mode's songs are, in percent of the volume songs play at")
+    .range(0, 100);
+
 REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
     "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);

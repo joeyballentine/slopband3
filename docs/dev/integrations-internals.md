@@ -254,6 +254,16 @@ These are 404 with `party_queue` off. With it on, `/jump`, `/execute`, `/rv/down
 `tools/party_preview.py` serves the pages without the game, over `tools/party_sim`: the real
 queue with a pretend game that plays through its songs. The host PIN there is 1234.
 
+### Ambient mode
+
+`src/Ambient` has it. `ambient_model` is its rules and sound, apart from the game and unit tested:
+when it comes on and goes off, the songs' order, which channels make the instrumental, the
+resampling to 48 kHz and the fade with the game's mix. `ambient.cpp` runs two threads, one watching
+the screen and the clock, one decoding songs into a ring buffer that the XAudio hook
+(`src/Hooks/groovy_audio.cpp`) plays over the game's mix. `src/Hooks/ambient_game.cpp` asks the game
+for a song's channels, and `ambient_dialog` draws the screensaver from the visualizer's
+`AmbientFrame`. The host page's button is `host_ambient` with `on`.
+
 ### Working on the page
 
 The page is `web/library.html`, which band3 builds in. `python tools/web_preview.py` serves it

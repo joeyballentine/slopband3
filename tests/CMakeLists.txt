@@ -160,6 +160,7 @@ add_executable(band3_tests
     party_queue_test.cpp
     menu_lock_test.cpp
     auto_singer_test.cpp
+    ambient_test.cpp
     autopilot_test.cpp
     party_api_test.cpp
     web_push_test.cpp
@@ -255,6 +256,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/phone_mic.cpp
     ${BAND3_ROOT}/src/Net/phone_mics.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
+    ${BAND3_ROOT}/src/Ambient/ambient_model.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
     ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
     ${BAND3_ROOT}/src/Audio/mix_low_pass.cpp

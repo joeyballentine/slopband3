@@ -704,7 +704,7 @@ void Renderer::Finish(const FrameInputs& in, float dt) {
             if (shimmer > 0) Add(c, overdrive_c, shimmer);
             if (fog > 0) Add(c, Rgb{0.8f, 0.8f, 0.85f}, fog * Noise(float(x) * 0.02f + t * 0.1f, float(y) * 0.03f));
             if (strobe > 0) Add(c, Rgb{1, 1, 1}, strobe);
-            c = Scale(c, gain * mask_[size_t(y) * size_t(w_) + size_t(x)]);
+            c = Scale(c, in.alone ? gain : gain * mask_[size_t(y) * size_t(w_) + size_t(x)]);
             luma_sum += 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
         }
     }

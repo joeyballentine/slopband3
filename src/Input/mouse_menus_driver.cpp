@@ -12,6 +12,7 @@
 #include <chrono>
 #include <mutex>
 #include <optional>
+#include "src/Ambient/ambient.h"
 #include "src/Input/input_system.h"
 #include "src/Input/mouse_menus.h"
 #include "src/Input/song_state.h"
@@ -78,12 +79,12 @@ std::optional<MouseMenus::Button> ButtonFor(MouseEvent::Button button) {
     }
 }
 
-// no song being played, where A and B are frets, and no band3 dialog holding
-// the controller: a song's pause menu, its loading screen and results take
-// the mouse
+// no song being played, where A and B are frets, no ambient mode, and no band3
+// dialog holding the controller: a song's pause menu, its loading screen and
+// results take the mouse
 bool GameTakesPresses() {
     return REXCVAR_GET(mouse_menus) && !SongBeingPlayed() && !GameInputBlocked() &&
-           !party_queue::QueueScreenUp();
+           !party_queue::QueueScreenUp() && !ambient::On();
 }
 
 class MouseMenusDriver final : public rex::input::InputDriver,
@@ -122,6 +123,8 @@ public:
     }
 
     void OnMouseDown(MouseEvent& e) override {
+        // the click that ends ambient mode is only that
+        if (ambient::Wake()) return;
         const auto button = ButtonFor(e.button());
         if (!button || !TakesClicks()) return;
         Shared& shared = State();
@@ -139,6 +142,7 @@ public:
     }
 
     void OnMouseMove(MouseEvent& e) override {
+        if (ambient::PointerMoved(e.x(), e.y())) return;
         if (!TakesClicks()) return;
         std::lock_guard<std::mutex> lock(State().mutex);
         MoveLocked(e);
@@ -153,6 +157,7 @@ public:
     }
 
     void OnMouseWheel(MouseEvent& e) override {
+        if (ambient::Wake()) return;
         if (!TakesClicks()) return;
         Shared& shared = State();
         std::lock_guard<std::mutex> lock(shared.mutex);

@@ -83,6 +83,8 @@ struct FrameInputs {
     Intensity intensity = Intensity::kNormal;
     bool no_flashing = false;
     bool band_shown = true;
+    // on its own, with no highways or vocals over it to keep clear of
+    bool alone = false;
 };
 
 // Draws the looks. Kept from frame to frame for those with a memory (the

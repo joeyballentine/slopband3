@@ -6,6 +6,7 @@
 
 #include "src/Video/movie_planes.h"
 #include "src/Video/music_video.h"
+#include "src/Video/picture_convert.h"
 
 // The music visualizer: a video venue showing, in place of its background
 // clips, a picture drawn from the song as it plays (visualizer_styles.h's
@@ -40,6 +41,9 @@ bool Venue();
 // setlist plays on), and its ID; empty as it ends. Read while a visualizer
 // venue is picked for it.
 void SetSong(std::string_view shortname, int32_t song_id);
+// SetSong's song is over, if it's still this one: ambient mode's, which a song
+// played may have taken the place of
+void DropSong(std::string_view shortname);
 
 // From the game's thread: a Stage Kit command (JoypadStageKitSetRaw's), a
 // player's overdrive beginning or ending (by its streak meter), a streak broken
@@ -57,6 +61,12 @@ void NoteMix(const uint8_t* big_endian_planes);
 // or there's no song (the venue's own clips show).
 bool Frame(double song_time, const video::PlaneSizes& sizes,
            std::shared_ptr<const video::PlaneSet>& out);
+
+// For ambient mode's screensaver (src/Ambient/ambient_dialog.h), on the UI
+// thread: the newest frame of SetSong's song at `song_time`, filling the
+// screen, without the venue's lights or the band's doings, and venue or not.
+// Null until there's one. While it's asked for, Frame shows nothing.
+std::shared_ptr<const video::RgbFrame> AmbientFrame(double song_time);
 
 // whether a visualizer frame was shown in the last half second (for
 // visualizer_hide_band)

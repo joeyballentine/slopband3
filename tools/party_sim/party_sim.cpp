@@ -65,6 +65,7 @@ public:
     void SetVolume(int percent) override { volume_ = percent; }
     void SetMuted(bool muted) override { muted_ = muted; }
     bool SetVenue(const std::string& venue) override { return venue_ = venue, true; }
+    bool SetAmbient(bool on) override { return ambient_ = on, true; }
     std::string NewToken() override {
         std::random_device random;
         return std::to_string(random()) + std::to_string(random()) + std::to_string(random());
@@ -117,11 +118,12 @@ public:
         v.venue = venue_;
         v.venues = {"Random", "Small clubs", "Arenas", "Festivals"};
         v.url = url;
+        v.ambient = ambient_;
         return v;
     }
 
 private:
-    void Go(const char* screen) { screen_ = screen, in_screen_ = 0; }
+    void Go(const char* screen) { screen_ = screen, in_screen_ = 0, ambient_ = false; }
     void Green() {
         if (screen_ == "song_select_screen" && highlighted_) Go("part_difficulty_screen");
         else if (screen_ == "coop_endgame_screen" && in_screen_ > results_s_ * 0.2) Go("song_select_screen");
@@ -132,7 +134,7 @@ private:
     std::string screen_ = "song_select_screen";
     double in_screen_ = 0, position_ = 0;
     const SongRow* highlighted_ = nullptr;
-    bool paused_ = false, muted_ = false;
+    bool paused_ = false, muted_ = false, ambient_ = false;
     int volume_ = 100;
     std::string venue_ = "Random";
 };

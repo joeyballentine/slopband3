@@ -116,6 +116,7 @@
           <button id="pause" class="plain" type="button">Pause</button>
           <button id="library" class="plain" type="button">Open the song list</button>
           <button id="queue-screen" class="plain" type="button"></button>
+          <button id="ambient" class="plain" type="button"></button>
         </div>
         <div class="row">
           <label for="volume" class="muted">Volume</label>
@@ -264,6 +265,7 @@ $("start").onclick = () => act("host_start");
 $("stop").onclick = () => act("host_stop");
 $("library").onclick = () => act("host_library");
 $("queue-screen").onclick = () => act("host_queue_screen", {on: !state.queue_screen});
+$("ambient").onclick = () => act("host_ambient", {on: !state.ambient});
 $("pause").onclick = () => act(state.game.paused ? "host_resume" : "host_pause");
 $("mute").onclick = () => act("host_mute", {on: !state.settings.muted});
 $("lock").onchange = () => act("host_set", {lock: $("lock").checked});
@@ -276,6 +278,7 @@ $("volume").oninput = () => {
 const SCREENS = {song_select_screen: "At the song list", part_difficulty_screen: "Choosing parts", game_screen: "Playing"};
 function where(game) {
   if (game.in_song) return game.paused ? "Paused" : "Playing now";
+  if (state.ambient) return "Ambient mode";
   if (SCREENS[game.screen]) return SCREENS[game.screen];
   if (game.screen.includes("endgame")) return "On the results screen";
   if (game.screen.startsWith("main_hub")) return "At the main menu";
@@ -306,6 +309,8 @@ function drawGame() {
   $("library").disabled = g.in_song || g.screen === "song_select_screen" || p.busy;
   $("queue-screen").textContent = state.queue_screen ? "Hide the queue screen" : "Show the queue screen";
   $("queue-screen").disabled = !state.between_songs;
+  $("ambient").textContent = state.ambient ? "Stop ambient mode" : "Start ambient mode";
+  $("ambient").disabled = g.in_song || p.busy;
   $("mute").textContent = s.muted ? "Unmute" : "Mute";
   if (!sliding && document.activeElement !== $("volume")) $("volume").value = s.volume;
   $("lock").checked = s.lock;

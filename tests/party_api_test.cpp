@@ -24,6 +24,8 @@ struct Pretend : Party::Control, Autopilot::Game {
     void SetVolume(int p) override { volume = p; }
     void SetMuted(bool) override {}
     bool SetVenue(const std::string& v) override { return v == "Arena"; }
+    bool ambient = false, booted = true;
+    bool SetAmbient(bool on) override { return booted && (ambient = on, true); }
     std::string NewToken() override { return "token" + std::to_string(++tokens); }
     std::vector<std::string> alerts;
     void Alert(const net::web_push::Subscription& to, const std::string& a, const std::string& b) override {
@@ -154,6 +156,12 @@ TEST_CASE("Only the host does the host's things") {
     CHECK(r.Host("volume", ",\"percent\":500")["ok"].Bool());
     CHECK(r.game.volume == 100);
     CHECK_FALSE(r.Host("venue", ",\"venue\":\"Moon\"")["ok"].Bool());
+    CHECK(r.Host("ambient", ",\"on\":true")["state"]["ambient"].Bool());
+    CHECK(r.game.ambient);
+    CHECK_FALSE(r.Host("ambient", ",\"on\":false")["state"]["ambient"].Bool());
+    CHECK_FALSE(r.game.ambient);
+    r.game.booted = false;
+    CHECK_FALSE(r.Host("ambient", ",\"on\":true")["ok"].Bool());
     // a new PIN signs them out
     r.party.SetPin("9");
     CHECK_FALSE(r.Host("clear")["ok"].Bool());

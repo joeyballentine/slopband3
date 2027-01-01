@@ -125,6 +125,8 @@ REXCVAR_DECLARE(double, crt_frame_lead_ms);
 
 // Band3/Audio
 REXCVAR_DECLARE(int32_t, game_volume);
+REXCVAR_DECLARE(int32_t, ambient_idle_minutes);
+REXCVAR_DECLARE(int32_t, ambient_volume);
 REXCVAR_DECLARE(bool, usb_mics);
 REXCVAR_DECLARE(std::string, usb_mic_devices);
 REXCVAR_DECLARE(bool, usb_mic_monitor);

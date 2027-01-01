@@ -380,7 +380,8 @@ void AddToEnvelope(const AVFrame* f, EnvelopeBuilder& envelope, std::vector<floa
 }
 
 bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
-                           const AudioBlockFn& each, std::string& error) {
+                           const AudioBlockFn& each, std::string& error,
+                           const std::function<bool()>& stop) {
     if (!LoadFfmpeg(error)) return false;
     OggPackets packets(ogg);
     std::vector<uint8_t> headers[3];
@@ -451,7 +452,7 @@ bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
             any = any || f->nb_samples > 0;
             samples += f->nb_samples;
             g_av->av_frame_unref(close.frame);
-            if (samples >= wanted) break;
+            if (samples >= wanted || (stop && stop())) break;
             continue;
         }
         if (ret != AVERROR(EAGAIN) || draining) break;

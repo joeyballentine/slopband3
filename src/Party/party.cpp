@@ -20,6 +20,7 @@
 #include "party_api.h"
 #include "party_input.h"
 #include "queue_preview.h"
+#include "src/Ambient/ambient.h"
 #include "src/Audio/master_volume.h"
 #include "src/Game/Script.h"
 #include "src/Hooks/auto_singer.h"
@@ -64,7 +65,10 @@ int64_t UnixNow() { return static_cast<int64_t>(std::time(nullptr)); }
 
 class GameControl final : public Party::Control {
 public:
-    bool Press(int player, uint16_t buttons) override { return PressRemote(player, buttons); }
+    bool Press(int player, uint16_t buttons) override {
+        ambient::Wake();
+        return PressRemote(player, buttons);
+    }
     void Leave(int player) override { RequestLeave(player - 1); }
     void Pause() override { song_pause::Pause(); }
     void Resume() override { song_pause::ResumeAny(); }
@@ -76,6 +80,7 @@ public:
         settings::SetSessionVenue(*value);
         return true;
     }
+    bool SetAmbient(bool on) override { return ambient::SetOn(on); }
     std::string NewToken() override {
         static constexpr char kHex[] = "0123456789abcdef";
         std::random_device random;
@@ -323,6 +328,7 @@ GameView View(const std::string& url) {
     view.venue = ha::VenueLabel(settings::ForcedVenue());
     for (const auto& venue : ha::kVenueOptions) view.venues.emplace_back(venue.label);
     view.url = url;
+    view.ambient = ambient::On();
     return view;
 }
 
@@ -444,6 +450,7 @@ void Run(Runtime& rt) {
             SetBandPicks({}, 0);
             auto_singer::SetSignUp({});
             SetPreviewSong({});
+            ambient::SetQueueUp(false);
             phone_mics::Allow(true);
             rt.Show(nullptr);
             continue;
@@ -485,6 +492,9 @@ void Run(Runtime& rt) {
             SetLockRules(rules);
             const HostSettings& set = rt.party.Settings();
             const bool board = screen->kind == ScreenKind::kBoard;
+            ambient::SetQueueUp(board);
+            // on its way to a song: the menus it goes through are seen
+            if (rt.party.ThePilot().Busy()) ambient::Wake();
             SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join, board,
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());

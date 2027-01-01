@@ -92,6 +92,7 @@ std::atomic<bool> g_venue{false};
 std::atomic<uint64_t> g_lights{0};
 std::atomic<int64_t> g_streak_broken{0};
 std::atomic<int64_t> g_last_frame{0};
+std::atomic<int64_t> g_last_ambient{0};  // AmbientFrame's last
 std::atomic<bool> g_want_mix{false};
 std::mutex g_overdrive_mutex;
 std::set<uint32_t> g_overdrive;  // the streak meters in overdrive
@@ -153,47 +154,19 @@ class Visualizer {
 public:
     void SetSong(std::string_view shortname, int32_t id) {
         std::lock_guard lock(mutex_);
-        if (shortname == song_ && id == id_) return;
-        song_ = shortname;
-        id_ = id;
-        generation_++;
-        data_.reset();
-        planes_.reset();
-        stepped_.reset();
-        stepped_preset_.reset();
-        shown_preset_.reset();
-        loading_ = 0;
-        if (song_.empty()) {
-            std::lock_guard od(g_overdrive_mutex);
-            g_overdrive.clear();
-        }
-        // read now if its venue is picked already, else when it first draws
-        if (!song_.empty() && g_venue) LoadLocked();
+        SetSongLocked(shortname, id);
+    }
+
+    void DropSong(std::string_view shortname) {
+        std::lock_guard lock(mutex_);
+        if (shortname == song_) SetSongLocked({}, 0);
     }
 
     bool Frame(double song_time, const video::PlaneSizes& sizes,
                std::shared_ptr<const video::PlaneSet>& out) {
         std::lock_guard lock(mutex_);
         if (song_.empty()) return false;
-        if (!started_) {
-            started_ = true;
-            std::thread(&Visualizer::Run, this).detach();
-        }
-        LoadLocked();
-        const int64_t now = Now();
-        // the song's clock moving (not paused): the next frame is drawn for
-        // as far on as the draws are apart
-        if (request_.at) {
-            request_.moving = song_time != request_.song_time;
-            const double gap = std::chrono::duration<double>(Clock::duration(now - request_.at)).count();
-            request_.frame_gap = std::clamp(gap, 0.0, 0.1);
-        }
-        request_.song_time = song_time;
-        request_.at = now;
-        request_.sizes = sizes;
-        pending_ = true;
-        wake_.notify_one();
-        g_last_frame = now;
+        RequestLocked(song_time, sizes, false);
         if (planes_ && planes_->y.width == sizes.w && planes_->y.height == sizes.h &&
             planes_->cr.width == sizes.cw && planes_->cr.height == sizes.ch) {
             out = planes_;
@@ -201,6 +174,13 @@ public:
             out = Black(sizes);
         }
         return true;
+    }
+
+    std::shared_ptr<const video::RgbFrame> AmbientFrame(double song_time) {
+        std::lock_guard lock(mutex_);
+        if (song_.empty()) return nullptr;
+        RequestLocked(song_time, {kDrawWidth, kDrawWidth * 9 / 16, 0, 0}, true);
+        return ambient_;
     }
 
     void Step() {
@@ -257,6 +237,7 @@ private:
         bool moving = false;
         double frame_gap = 1.0 / 30;
         video::PlaneSizes sizes;
+        bool ambient = false;  // AmbientFrame's, not Frame's
     };
 
     static std::shared_ptr<const video::PlaneSet> Black(const video::PlaneSizes& sizes) {
@@ -265,6 +246,50 @@ private:
         black->cr.Resize(sizes.cw, sizes.ch, video::kNeutralC);
         black->cb.Resize(sizes.cw, sizes.ch, video::kNeutralC);
         return black;
+    }
+
+    void SetSongLocked(std::string_view shortname, int32_t id) {
+        if (shortname == song_ && id == id_) return;
+        song_ = shortname;
+        id_ = id;
+        generation_++;
+        data_.reset();
+        planes_.reset();
+        ambient_.reset();
+        stepped_.reset();
+        stepped_preset_.reset();
+        shown_preset_.reset();
+        loading_ = 0;
+        if (song_.empty()) {
+            std::lock_guard od(g_overdrive_mutex);
+            g_overdrive.clear();
+        }
+        // read now if its venue is picked already, else when it first draws
+        if (!song_.empty() && g_venue) LoadLocked();
+    }
+
+    // has the frame for `song_time` drawn, reading the song first if it isn't yet
+    void RequestLocked(double song_time, const video::PlaneSizes& sizes, bool ambient) {
+        if (!started_) {
+            started_ = true;
+            std::thread(&Visualizer::Run, this).detach();
+        }
+        LoadLocked();
+        const int64_t now = Now();
+        // the song's clock moving (not paused): the next frame is drawn for
+        // as far on as the draws are apart
+        if (request_.at) {
+            request_.moving = song_time != request_.song_time;
+            const double gap = std::chrono::duration<double>(Clock::duration(now - request_.at)).count();
+            request_.frame_gap = std::clamp(gap, 0.0, 0.1);
+        }
+        request_.song_time = song_time;
+        request_.at = now;
+        request_.sizes = sizes;
+        request_.ambient = ambient;
+        pending_ = true;
+        wake_.notify_one();
+        g_last_frame = now;
     }
 
     // starts reading the song, once for each song
@@ -400,21 +425,27 @@ private:
             // paused, with nothing new: the frame showing stays
             const bool same = t == drawn_time && data == drawn_data && !r.moving;
             std::shared_ptr<video::PlaneSet> planes;
+            std::shared_ptr<const video::RgbFrame> ambient;
             Style style = Style::kAlbumArt;
             std::optional<std::string> preset;
             if (!same && r.sizes.w && r.sizes.h) {
-                style = Draw(data, stepped, stepped_preset, t, font, renderer, milkdrop, r.sizes, rgb,
-                             preset);
-                planes = std::make_shared<video::PlaneSet>();
-                video::ToPlanes(rgb, video::Fit::kStretch, kScreenAspect, r.sizes.w, r.sizes.h,
-                                r.sizes.cw, r.sizes.ch, *planes);
+                style = Draw(data, stepped, stepped_preset, t, font, renderer, milkdrop, r.sizes, r.ambient,
+                             rgb, preset);
+                if (r.ambient) {
+                    ambient = std::make_shared<video::RgbFrame>(rgb);
+                } else {
+                    planes = std::make_shared<video::PlaneSet>();
+                    video::ToPlanes(rgb, video::Fit::kStretch, kScreenAspect, r.sizes.w, r.sizes.h,
+                                    r.sizes.cw, r.sizes.ch, *planes);
+                }
                 drawn_time = t;
                 drawn_data = data;
             }
 
             lock.lock();
-            if (planes && generation == generation_) {
-                planes_ = std::move(planes);
+            if ((planes || ambient) && generation == generation_) {
+                if (planes) planes_ = std::move(planes);
+                if (ambient) ambient_ = std::move(ambient);
                 shown_style_ = style;
                 shown_preset_ = preset;
             }
@@ -425,7 +456,7 @@ private:
     Style Draw(const std::shared_ptr<const SongData>& data, const std::optional<Style>& stepped,
                const std::optional<std::string>& stepped_preset, double t, const TextFont& font,
                Renderer& renderer, Milkdrop& milkdrop, const video::PlaneSizes& sizes,
-               video::RgbFrame& rgb, std::optional<std::string>& preset_shown) {
+               bool ambient, video::RgbFrame& rgb, std::optional<std::string>& preset_shown) {
         static const SongData kNothing = [] {
             SongData d;
             d.palette = PaletteFor("");
@@ -433,7 +464,7 @@ private:
         }();
         const SongData& d = data ? *data : kNothing;
         const SongChart& chart = d.chart;
-        const bool band_shown = !REXCVAR_GET(visualizer_hide_band);
+        const bool band_shown = !ambient && !REXCVAR_GET(visualizer_hide_band);
 
         Style style;
         if (stepped) {
@@ -480,19 +511,21 @@ private:
         // without drum notes, the mix's lows kick
         if (chart.kicks.empty()) in.kick = in.audio.band[kLow] * in.audio.band[kLow];
 
-        const lights::StageKit kit = lights::UnpackStageKit(g_lights.load());
-        in.lights.red = float(std::popcount(kit.red)) / 8;
-        in.lights.yellow = float(std::popcount(kit.yellow)) / 8;
-        in.lights.green = float(std::popcount(kit.green)) / 8;
-        in.lights.blue = float(std::popcount(kit.blue)) / 8;
-        in.lights.strobe = kit.strobe;
-        in.lights.fog = kit.fog;
-        {
-            std::lock_guard od(g_overdrive_mutex);
-            in.overdrive = !g_overdrive.empty();
+        if (!ambient) {
+            const lights::StageKit kit = lights::UnpackStageKit(g_lights.load());
+            in.lights.red = float(std::popcount(kit.red)) / 8;
+            in.lights.yellow = float(std::popcount(kit.yellow)) / 8;
+            in.lights.green = float(std::popcount(kit.green)) / 8;
+            in.lights.blue = float(std::popcount(kit.blue)) / 8;
+            in.lights.strobe = kit.strobe;
+            in.lights.fog = kit.fog;
+            {
+                std::lock_guard od(g_overdrive_mutex);
+                in.overdrive = !g_overdrive.empty();
+            }
+            if (const int64_t broken = g_streak_broken.load())
+                in.streak_break = float(std::exp(-SecondsSince(broken) * 4.0));
         }
-        if (const int64_t broken = g_streak_broken.load())
-            in.streak_break = float(std::exp(-SecondsSince(broken) * 4.0));
 
         in.line = LineAt(chart, t);
         if (in.line) {
@@ -503,8 +536,10 @@ private:
         in.art = d.art.size > 0 ? &d.art : nullptr;
         in.font = &font;
         in.intensity = ParseIntensity(REXCVAR_GET(visualizer_intensity));
-        in.no_flashing = REXCVAR_GET(visualizer_no_flashing);
+        // it comes on by itself, over people who didn't ask for flashing
+        in.no_flashing = ambient || REXCVAR_GET(visualizer_no_flashing);
         in.band_shown = band_shown;
+        in.alone = ambient;
 
         if (style == Style::kMilkdrop) {
             in.external = DrawMilkdrop(d, stepped_preset, t, milkdrop, int(w), int(h), preset_shown);
@@ -577,6 +612,7 @@ private:
     Request request_;
     bool pending_ = false;
     std::shared_ptr<const video::PlaneSet> planes_;
+    std::shared_ptr<const video::RgbFrame> ambient_;
     std::optional<Style> shown_style_;
     std::optional<Style> stepped_;  // the key's pick this song
     std::optional<std::string> shown_preset_, stepped_preset_;
@@ -602,6 +638,8 @@ bool Venue() { return g_venue; }
 void SetSong(std::string_view shortname, int32_t song_id) {
     TheVisualizer().SetSong(shortname, song_id);
 }
+
+void DropSong(std::string_view shortname) { TheVisualizer().DropSong(shortname); }
 
 void NoteStageKit(uint8_t left, uint8_t right) {
     uint64_t was = g_lights.load();
@@ -645,7 +683,14 @@ bool Frame(double song_time, const video::PlaneSizes& sizes,
            std::shared_ptr<const video::PlaneSet>& out) {
     // turned off, it stops at once, as music videos do
     if (!g_venue || !Wanted()) return false;
+    // results under the screensaver, which has the song and the thread
+    if (SecondsSince(g_last_ambient) < 0.5) return false;
     return TheVisualizer().Frame(song_time, sizes, out);
+}
+
+std::shared_ptr<const video::RgbFrame> AmbientFrame(double song_time) {
+    g_last_ambient = Now();
+    return TheVisualizer().AmbientFrame(song_time);
 }
 
 bool Showing() {
