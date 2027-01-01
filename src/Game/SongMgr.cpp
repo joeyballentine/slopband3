@@ -4,6 +4,7 @@
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <iterator>
 #include "Symbol.h"
@@ -21,6 +22,7 @@ REX_EXTERN(BandSongMetadata__Rank);
 REX_EXTERN(SongMgr__RankTier);
 REX_EXTERN(BandSongMgr__GetNumVocalParts);
 REX_EXTERN(BandSongMgr__MidiFile);
+REX_EXTERN(SongMetadata__PreviewTimes);
 REX_EXTERN(Locale__Localize);
 
 namespace band3::songs {
@@ -144,6 +146,25 @@ int32_t IdFromShortname(PPCContext& ctx, uint8_t* base, uint32_t symbol) {
     call.r5.u64 = 0;
     BandSongMgr__GetSongIDFromShortname(call, base);
     return std::max(call.r3.s32, 0);
+}
+
+std::optional<PreviewTimes> GetPreviewTimes(PPCContext& ctx, uint8_t* base, int32_t id) {
+    PPCContext call = CallContext(ctx, 0x100);
+    call.r3.u64 = kTheSongMgr;
+    call.r4.u64 = static_cast<uint32_t>(id);
+    BandSongMgr__Data(call, base);
+    const uint32_t metadata = call.r3.u32;
+    if (!metadata) return std::nullopt;
+
+    // SongMetadata::PreviewTimes(const SongMetadata*, float& start, float& end),
+    // into the free stack between the caller's frame and the call's
+    const uint32_t start = ctx.r1.u32 - 0x40, end = ctx.r1.u32 - 0x3C;
+    call = CallContext(ctx, 0x200);
+    call.r3.u64 = metadata;
+    call.r4.u64 = start;
+    call.r5.u64 = end;
+    SongMetadata__PreviewTimes(call, base);
+    return PreviewTimes{std::bit_cast<float>(Load32(base, start)), std::bit_cast<float>(Load32(base, end))};
 }
 
 std::optional<Details> GetDetails(PPCContext& ctx, uint8_t* base, int32_t id) {

@@ -204,6 +204,8 @@ Route MatchRoute(std::string_view target) {
         route.endpoint = Endpoint::kPartyCharacters;
     } else if (bare == "/party/portrait") {
         route.endpoint = Endpoint::kPartyPortrait;
+    } else if (bare == "/party/preview") {
+        route.endpoint = Endpoint::kPartyPreview;
     } else if (bare == "/party/qr.svg") {
         route.endpoint = Endpoint::kPartyQr;
     } else if (bare == "/karaoke") {

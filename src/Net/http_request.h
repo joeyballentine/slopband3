@@ -59,6 +59,7 @@ enum class Endpoint {
     kPartySongs,   // /party/songs      the songs to ask for
     kPartyCharacters,  // /party/characters  the characters guests can be
     kPartyPortrait,    // /party/portrait?name=  one's picture as a PNG
+    kPartyPreview,     // /party/preview?shortname=  the song's preview as a WAV
     kPartyQr,      // /party/qr.svg     the guests' page's address as a QR code
     // RhythmVerse (band3's; src/Net/rhythmverse.h)
     kRvSearch,     // /rv/search?text=&page=  a page of RhythmVerse's songs

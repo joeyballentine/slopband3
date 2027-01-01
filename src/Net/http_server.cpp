@@ -47,6 +47,7 @@
 #include "src/History/score_history.h"
 #include "src/game_writes.h"
 #include "src/Party/party.h"
+#include "src/Party/song_preview.h"
 #include "src/settings.h"
 #include "src/Test/game_state.h"
 #include "src/Video/song_audio.h"
@@ -673,6 +674,14 @@ std::string Party(const Request& request, Endpoint endpoint, const std::string& 
             if (!asset) return Busy(cors);
             return Response(asset->status, asset->type, asset->body, cors, asset->status == 200 ? kAssetMaxAge : 0);
         }
+        case Endpoint::kPartyPreview: {
+            const auto preview = party_queue::PreviewOf(QueryParam(request.target, "shortname").value_or(""));
+            if (preview.result == party_queue::SongPreview::Result::kBusy) return Busy(cors);
+            if (preview.result == party_queue::SongPreview::Result::kNone) {
+                return Response(404, kText, "No preview of that song", cors);
+            }
+            return Response(200, "audio/wav", preview.wav, cors, kArtMaxAge);
+        }
         case Endpoint::kPartyQr: {
             const std::string svg = party_queue::QrSvg();
             if (svg.empty()) return Response(404, kText, "Phones can't connect to this PC", cors);
@@ -771,6 +780,7 @@ std::string Handle(const Request& request, const std::string& client) {
         case Endpoint::kPartySongs:
         case Endpoint::kPartyCharacters:
         case Endpoint::kPartyPortrait:
+        case Endpoint::kPartyPreview:
         case Endpoint::kPartyQr:
             return Party(request, route.endpoint, client, cors);
         case Endpoint::kIndex:

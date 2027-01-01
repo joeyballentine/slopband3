@@ -48,6 +48,12 @@ struct Details {
     std::vector<std::pair<std::string, int32_t>> tiers;
 };
 
+// The part of a song the game previews, in milliseconds
+struct PreviewTimes {
+    float start_ms = 0, end_ms = 0;
+};
+std::optional<PreviewTimes> GetPreviewTimes(PPCContext& ctx, uint8_t* base, int32_t id);
+
 // nullopt when the song manager doesn't have the song
 std::optional<Details> GetDetails(PPCContext& ctx, uint8_t* base, int32_t id);
 

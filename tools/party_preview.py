@@ -10,11 +10,14 @@ minute. The host PIN is 1234. Phones on the network can join in.
 """
 
 import argparse
+import io
 import json
+import math
 import pathlib
 import subprocess
 import threading
 import time
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
@@ -52,6 +55,19 @@ def art(shortname):
             f'fill="hsl({hue} 45% 40%)"/><circle cx="7" cy="3" r="4" fill="hsl({hue + 40} 60% 60%)"/></svg>')
 
 
+def preview(shortname):
+    """Four seconds of a tone of the song's own, for its preview."""
+    pitch = 220 + sum(ord(c) * 37 for c in shortname) % 440
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"".join(int(8000 * math.sin(2 * math.pi * pitch * i / 16000)).to_bytes(2, "little", signed=True)
+                                 for i in range(4 * 16000)))
+    return out.getvalue()
+
+
 def icons():
     """A stand-in for the game's instrument icons, in the places its sheet has them."""
     cells = {"B": (0, 0), "G": (1, 0), "D": (2, 0), "K": (3, 0), "V": (0, 2), "H": (2, 2)}
@@ -65,7 +81,7 @@ def icons():
 def handler(sim, url):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, kind, body):
-            body = body.encode()
+            body = body if isinstance(body, bytes) else body.encode()
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
@@ -84,6 +100,9 @@ def handler(sim, url):
                 self.reply(200, "application/json", sim.ask({"characters": True}))
             elif path == "/party/portrait":
                 self.reply(200, "image/svg+xml", art(query.removeprefix("name=")))
+            elif path == "/party/preview":
+                time.sleep(0.7)  # reading the song takes a moment
+                self.reply(200, "audio/wav", preview(query.removeprefix("shortname=")))
             elif path == "/party/qr.svg":
                 self.reply(200, "image/svg+xml", json.loads(sim.ask({"qr": url}))["svg"])
             elif path == "/album_art":

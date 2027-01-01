@@ -57,14 +57,15 @@ std::vector<float> OggVorbisEnvelope(std::span<const uint8_t> ogg, double second
 }
 
 bool DecodeOggVorbis(std::span<const uint8_t> ogg, double seconds, const AudioBlockFn& each,
-                     std::string& error, const std::function<bool()>& stop) {
+                     std::string& error, const std::function<bool()>& stop, double from) {
 #ifdef BAND3_HAVE_FFMPEG
-    return FfmpegDecodeOggVorbis(ogg, seconds, each, error, stop);
+    return FfmpegDecodeOggVorbis(ogg, seconds, each, error, stop, from);
 #else
     (void)ogg;
     (void)seconds;
     (void)each;
     (void)stop;
+    (void)from;
     error = "band3 was built without FFmpeg";
     return false;
 #endif

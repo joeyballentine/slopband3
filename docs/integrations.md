@@ -322,6 +322,10 @@ taken. Each guest can have three songs waiting. All of it can be changed on the 
 list by artist, genre or decade. **Random** brings up one of the listed songs at a time until they
 pick one. The host page's **Add** tab has the same list.
 
+**Hearing a song.** The play button on a song's picture plays up to 30 seconds of it on the phone: the part
+the game itself previews. Guests can do this while others play. The first time takes a few seconds, as the
+game's PC reads the song. Songs encrypted in a way band3 can't read have no preview.
+
 **The host page** starts the next song (it leaves the results or the main menu, finds the song
 and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
 songs, puts anyone on any instrument, adds people without a phone and blocks guests.

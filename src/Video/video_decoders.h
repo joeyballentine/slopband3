@@ -33,7 +33,7 @@ std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double 
                                            std::string& error);
 bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
                            const AudioBlockFn& each, std::string& error,
-                           const std::function<bool()>& stop = {});
+                           const std::function<bool()>& stop = {}, double from = 0);
 #endif
 
 }

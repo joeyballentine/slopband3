@@ -113,7 +113,7 @@ function follow() {
 function sheet(build) {
   const d = el("dialog");
   const close = () => d.close();
-  d.onclose = () => d.remove();
+  d.onclose = () => { d.remove(); stopPreview(); };
   d.onclick = (e) => { if (e.target === d) close(); };
   build(d, close);
   document.body.append(d);
@@ -167,6 +167,74 @@ function art(shortname) {
   box.append(img);
   return box;
 }
+// ---- hearing a song
+
+// one at a time: the song's clip, from /party/preview
+const player = new Audio();
+let hearing = null;  // {id, stop}; `loading` until it plays
+// a moment of nothing. A phone only lets a page play sound from a press, and
+// the clip isn't here yet then: playing this in its place lets it follow
+const NOTHING = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+player.onended = () => { if (hearing && !hearing.loading) stopPreview(); };
+
+function stopPreview() {
+  if (!hearing) return;
+  hearing.stop.abort();
+  hearing = null;
+  player.pause();
+  if (player.src.startsWith("blob:")) URL.revokeObjectURL(player.src);
+  drawPreviews();
+}
+async function playPreview(id) {
+  stopPreview();
+  const mine = hearing = {id, stop: new AbortController(), loading: true};
+  drawPreviews();
+  player.src = NOTHING;
+  player.play().catch(() => {});
+  let error = "Couldn't play the preview. Try again.";
+  try {
+    const response = await fetch("/party/preview?shortname=" + encodeURIComponent(id), {signal: mine.stop.signal});
+    if (response.status === 404) error = "This song has no preview.";
+    if (response.status === 503) error = "The game is busy. Try the preview again in a moment.";
+    if (!response.ok) throw new Error(response.status);
+    const clip = await response.blob();
+    if (hearing !== mine) return;
+    player.src = URL.createObjectURL(clip);
+    await player.play();
+    mine.loading = false;
+    drawPreviews();
+  } catch (e) {
+    if (hearing !== mine) return;  // stopped, or another song's now
+    stopPreview();
+    toast(error);
+  }
+}
+function drawPreview(b) {
+  const on = hearing && hearing.id === b.dataset.hear;
+  b.dataset.state = !on ? "off" : hearing.loading ? "loading" : "on";
+  b.setAttribute("aria-label", (on ? "Stop the preview of " : "Preview ") + b.dataset.title);
+  if (b.lastChild.className === "text") b.lastChild.textContent = !on ? "Preview" : hearing.loading ? "Loading…" : "Stop";
+}
+function drawPreviews() {
+  document.querySelectorAll("[data-hear]").forEach(drawPreview);
+}
+// over a row's art, or with `text` a button of its own
+function previewButton(id, title, text) {
+  const b = button("", text ? "plain hear" : "hear over", () => {
+    if (hearing && hearing.id === id) stopPreview();
+    else playPreview(id);
+  });
+  b.dataset.hear = id;
+  b.dataset.title = title;
+  b.append(el("i"));
+  if (text) b.append(el("span", "text"));
+  drawPreview(b);
+  return b;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopPreview(); });
+// another tab hides its stop button
+document.addEventListener("click", (e) => { if (e.target.closest(".tabs button")) stopPreview(); });
+
 function info(title, sub) {
   const i = el("div", "info");
   i.append(el("div", "title", title), el("div", "sub", sub));
@@ -307,8 +375,8 @@ function randomSheet(from, pick) {
     const shown = el("div", "random"), actions = el("div", "actions");
     shown.setAttribute("aria-live", "polite");
     const draw = () => shown.replaceChildren(art(song.id), el("h2", "", song.title), el("p", "", song.artist),
-        el("p", "muted", [song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")), meters(song.tiers));
-    const another = button("Another song", "plain", () => { next(); draw(); });
+        el("p", "muted", [song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")), meters(song.tiers), previewButton(song.id, song.title, true));
+    const another = button("Another song", "plain", () => { stopPreview(); next(); draw(); });
     another.disabled = from.length < 2;
     actions.append(button("Pick this song", "", () => {
       close();
@@ -368,7 +436,7 @@ function songSearch(root, pick) {
     const i = info(s.title, s.artist);
     i.append(meters(s.tiers));
     b.append(art(s.id), i, el("div", "end", queued.has(s.id) ? (state.list_mode ? "On the list" : "In the queue") : played.has(s.id) ? "Played" : time(s.length * 1000)));
-    li.append(b);
+    li.append(b, previewButton(s.id, s.title));
     return li;
   }
   // how many songs each list shows, by its group's name, to draw it again with

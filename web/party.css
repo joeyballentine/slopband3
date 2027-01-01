@@ -192,6 +192,21 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
   dialog .chip.part b { font-size: 14px; }
 }
 
+/* hearing a song: over its art in a row, or a button in its sheet */
+li { position: relative; }
+.hear i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.hear i::before { content: ""; border: solid transparent; border-width: 8px 0 8px 13px; border-left-color: currentColor; margin-left: 3px; }
+.hear[data-state=on] i::before { width: 13px; height: 13px; margin: 0; border: 0; background: currentColor; }
+.hear[data-state=loading] i::before {
+  width: 16px; height: 16px; margin: 0; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn .8s linear infinite;
+}
+@keyframes turn { to { transform: rotate(1turn); } }
+.hear:not(.over) { display: flex; gap: 10px; justify-content: center; align-items: center; min-width: 150px; margin-top: 16px; }
+.random .hear { margin-inline: auto; }
+/* as wide as the art and the space around it */
+.hear.over { position: absolute; inset: 0 auto 0 0; width: 76px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: #fff; }
+.hear.over i { width: 34px; height: 34px; border-radius: 50%; background: rgba(2, 4, 26, .72); }
+.hear.over[data-state=on] i, .hear.over[data-state=loading] i { background: var(--yellow); color: var(--on-yellow); }
 /* how hard each part is: five dots, all red when it's impossible */
 .meters { display: flex; gap: 8px; margin-top: 8px; }
 .meter { width: 33px; }

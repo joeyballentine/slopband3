@@ -247,11 +247,16 @@ Library's own filter. Random setlists and goals use the same functions with othe
 setlist short of songs stops the game, so they're left alone. An open list is rebuilt with
 `MusicLibrary::RefreshSongLists`, except during a screen change or with the jump-to-letter list up.
 
+A guest's preview is `src/Party/song_preview`: the song's audio from its package or archive, decoded from the
+Ogg page before the game's own preview time and mixed as the game's channels say. The last 16 are kept,
+and one is made at a time.
+
 | Request | Answer |
 |---|---|
 | `/party`, `/host`, `/board` | the guests', the host's and a TV's page; `/` is the guests' while `party_queue` is on, and `/library` always the song browser |
 | `POST /party/api` `{"do": ..., "me": ..., "host": ...}` | `{"ok", "error", "token", "state"}`. `me` and `host` are the tokens `join` and `login` gave. `src/Party/party_api.cpp` has each `do`; the ones starting `host_` need the host's token |
 | `/party/songs` | the songs as short rows: shortname, title, artist, genre, year, seconds, and the tiers of guitar, bass, drums, keys, vocals and the two harmonies (-1 without) |
+| `/party/preview?shortname=` | the song's preview as a mono WAV, 30 seconds at most; 404 without one, 503 while the game or others' previews are busy |
 | `/party/qr.svg` | the guests' page's address as a QR code |
 
 These are 404 with `party_queue` off. With it on, `/jump`, `/execute`, `/rv/download`,

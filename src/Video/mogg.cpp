@@ -51,6 +51,29 @@ bool OggPackets::NextPage() {
     return false;
 }
 
+bool OggPackets::SkipTo(int64_t sample) {
+    for (size_t at = at_; at + kPageHeader <= ogg_.size();) {
+        const std::span<const uint8_t> page = ogg_.subspan(at);
+        if (page[0] != 'O' || page[1] != 'g' || page[2] != 'g' || page[3] != 'S') return false;
+        const size_t segments = page[26];
+        if (kPageHeader + segments > page.size()) return false;
+        size_t size = kPageHeader + segments;
+        for (size_t i = 0; i < segments; i++) size += page[kPageHeader + i];
+        // the sample its last whole packet ends at; -1 when none ends on it
+        const auto end = int64_t(uint64_t(Le32(page, 6)) | uint64_t(Le32(page, 10)) << 32);
+        if (end >= sample && (!serial_ || Le32(page, 14) == *serial_)) {
+            if (at == at_) return true;
+            at_ = at;
+            lacing_ = {};
+            segment_ = 0;
+            skipping_ = (page[5] & kContinued) != 0;
+            return true;
+        }
+        at += size;
+    }
+    return false;
+}
+
 bool OggPackets::Next(std::vector<uint8_t>& packet) {
     packet.clear();
     for (;;) {

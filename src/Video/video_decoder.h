@@ -68,8 +68,10 @@ using AudioBlockFn = std::function<void(const AudioBlock&)>;
 // An Ogg Vorbis stream (as OggVorbisEnvelope takes it), its first `seconds`
 // decoded with every channel kept apart, a block at a time to `each`; false,
 // with why in `error`, if none of it decodes or there's no FFmpeg. `stop`,
-// asked after each block, ends it early once it says so.
+// asked after each block, ends it early once it says so. `from` seconds in, give
+// or take a page of the Ogg (up to about a second), without decoding what's
+// before; nothing decodes if the stream is shorter.
 bool DecodeOggVorbis(std::span<const uint8_t> ogg, double seconds, const AudioBlockFn& each,
-                     std::string& error, const std::function<bool()>& stop = {});
+                     std::string& error, const std::function<bool()>& stop = {}, double from = 0);
 
 }

@@ -381,7 +381,7 @@ void AddToEnvelope(const AVFrame* f, EnvelopeBuilder& envelope, std::vector<floa
 
 bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
                            const AudioBlockFn& each, std::string& error,
-                           const std::function<bool()>& stop) {
+                           const std::function<bool()>& stop, double from) {
     if (!LoadFfmpeg(error)) return false;
     OggPackets packets(ogg);
     std::vector<uint8_t> headers[3];
@@ -426,6 +426,15 @@ bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
     if (const int ret = g_av->avcodec_open2(close.codec, codec, nullptr); ret < 0) {
         error = AvError("opening its Vorbis decoder", ret);
         return false;
+    }
+    // its rate is in the first header: 1, "vorbis", a version and the channels before it
+    if (from > 0 && headers[0].size() >= 16) {
+        const uint8_t* r = headers[0].data() + 12;
+        const uint32_t rate = uint32_t(r[0]) | uint32_t(r[1]) << 8 | uint32_t(r[2]) << 16 | uint32_t(r[3]) << 24;
+        if (!packets.SkipTo(int64_t(from * rate))) {
+            error = "it ends before there";
+            return false;
+        }
     }
     std::vector<float> samples_of;  // the block's, channel by channel
     std::vector<uint8_t> packet;

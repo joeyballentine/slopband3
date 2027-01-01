@@ -91,6 +91,7 @@ add_executable(band3_tests
     music_video_test.cpp
     visualizer_test.cpp
     mogg_test.cpp
+    song_preview_test.cpp
     mogg_crypt_test.cpp
     ark_archive_test.cpp
     video_fetch_test.cpp
@@ -258,6 +259,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/phone_mics.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
     ${BAND3_ROOT}/src/Ambient/ambient_model.cpp
+    ${BAND3_ROOT}/src/Party/song_preview_model.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
     ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
     ${BAND3_ROOT}/src/Audio/mix_low_pass.cpp

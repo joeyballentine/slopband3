@@ -301,6 +301,7 @@ TEST_CASE("The party queue's pages, and what guests can't ask for") {
     CHECK(MatchRoute("/party/qr.svg").endpoint == Endpoint::kPartyQr);
     CHECK(MatchRoute("/party/characters").endpoint == Endpoint::kPartyCharacters);
     CHECK(MatchRoute("/party/portrait?name=prefab_duke").endpoint == Endpoint::kPartyPortrait);
+    CHECK(MatchRoute("/party/preview?shortname=a").endpoint == Endpoint::kPartyPreview);
     CHECK(AllowedCharacterName("prefab_fn_Fry-2"));
     CHECK_FALSE(AllowedCharacterName("prefab_../../secret"));
     CHECK_FALSE(AllowedCharacterName(""));

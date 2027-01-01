@@ -276,7 +276,7 @@ function drawList() {
     const mine = e.by === state.me.id;
     const li = el("li", "song" + (mine ? " mine" : ""));
     li.id = "entry-" + e.song;
-    li.append(art(e.song), info(e.title, e.artist + " · added by " + (mine ? "you" : e.by_name) + (e.played ? " · played" : "")));
+    li.append(art(e.song), info(e.title, e.artist + " · added by " + (mine ? "you" : e.by_name) + (e.played ? " · played" : "")), previewButton(e.song, e.title));
     if (mine) li.append(button("Remove", "plain", () => act("remove", {song: e.song})));
     return li;
   }));
@@ -403,7 +403,7 @@ function drawUp() {
 function listSheet(song) {
   return sheet((d, close) => {
     d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")),
-             meters(song.tiers));
+             meters(song.tiers), previewButton(song.id, song.title, true));
     const actions = el("div", "actions");
     if (addedSongs().has(song.id)) {
       d.append(el("p", "", "Already on the song list."));
@@ -429,7 +429,8 @@ function songSheet(song) {
   if (state.list_mode) return listSheet(song);
   const there = state.queue.find((e) => e.song === song.id);
   return sheet((d, close) => {
-    d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")));
+    d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")),
+             previewButton(song.id, song.title, true));
     const actions = el("div", "actions");
     if (there) {
       d.append(el("p", "", "Already in the queue."));

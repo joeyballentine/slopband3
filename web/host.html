@@ -394,7 +394,7 @@ function drawList() {
   $("empty").textContent = "The game's song list is empty. Add songs, or have guests scan the code under Settings.";
   $("queue").replaceChildren(...[...state.list].reverse().map((e) => {
     const li = el("li", "song");
-    li.append(art(e.song), info(e.title, e.artist + " · added by " + (e.by ? e.by_name : "you") + (e.played ? " · played" : "")),
+    li.append(art(e.song), info(e.title, e.artist + " · added by " + (e.by ? e.by_name : "you") + (e.played ? " · played" : "")), previewButton(e.song, e.title),
               button("Remove", "plain", () => act("host_remove", {song: e.song})));
     return li;
   }));
@@ -440,14 +440,14 @@ function listSheet(song) {
                              close();
                              toast("Added " + song.title);
                            }), button("Close", "plain", close));
-    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)), meters(song.tiers), actions);
+    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)), meters(song.tiers), previewButton(song.id, song.title, true), actions);
   });
 }
 function addSheet(song) {
   if (state.list_mode) return listSheet(song);
   return sheet((d, close) => {
     const chosen = new Set();
-    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)));
+    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)), previewButton(song.id, song.title, true));
     const who = el("select");
     who.append(new Option("Host", 0), ...state.guests.filter((g) => !g.blocked).map((g) => new Option(g.name, g.id)));
     const field = el("label", "field");

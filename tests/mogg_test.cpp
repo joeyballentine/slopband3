@@ -21,9 +21,9 @@ void Le32(Bytes& out, uint32_t v) {
 
 // an Ogg page of `serial` with these lacing values over `body` (the CRC isn't
 // checked, so it's left 0)
-Bytes Page(uint32_t serial, uint8_t type, const Bytes& lacing, const Bytes& body) {
+Bytes Page(uint32_t serial, uint8_t type, const Bytes& lacing, const Bytes& body, int64_t end = 0) {
     Bytes out = {'O', 'g', 'g', 'S', 0, type};
-    for (int i = 0; i < 8; i++) out.push_back(0);  // granule position
+    for (int i = 0; i < 8; i++) out.push_back(uint8_t(uint64_t(end) >> (8 * i)));  // granule position
     Le32(out, serial);
     Le32(out, 0);  // sequence number
     Le32(out, 0);  // CRC
@@ -101,6 +101,32 @@ TEST_CASE("an Ogg stream's other streams are passed over, and a broken page ends
     packets = All(Join({Page(7, 0x01, {5, 2}, Join({Fill(5, 8), Fill(2, 6)}))}));
     REQUIRE(packets.size() == 1);
     CHECK(packets[0] == Fill(2, 6));
+}
+
+TEST_CASE("an Ogg stream's packets can be read from partway in") {
+    const Bytes ogg = Join({
+        Page(7, 0x02, {1}, {1}),
+        Page(7, 0x00, {1, 255}, Join({{2}, Fill(255, 3)}), 100),
+        Page(7, 0x01, {255}, Fill(255, 3), -1),       // no packet ends here
+        Page(9, 0x00, {1}, {9}, 900),                 // another stream's
+        Page(7, 0x01, {5, 1}, Join({Fill(5, 3), {4}}), 200),
+        Page(7, 0x00, {1}, {5}, 300),
+    });
+    const auto after = [&](int64_t sample) {
+        OggPackets packets(ogg);
+        Bytes p;
+        REQUIRE(packets.Next(p));  // the header
+        const bool found = packets.SkipTo(sample);
+        REQUIRE(packets.Next(p));
+        return std::pair(found, p);
+    };
+    CHECK(after(0) == std::pair(true, Bytes{2}));
+    CHECK(after(100) == std::pair(true, Bytes{2}));
+    // the end of a packet begun on a page passed over isn't one
+    CHECK(after(101) == std::pair(true, Bytes{4}));
+    CHECK(after(300) == std::pair(true, Bytes{5}));
+    // past the end: nothing's passed over
+    CHECK(after(301) == std::pair(false, Bytes{2}));
 }
 
 TEST_CASE("Vorbis's headers become FFmpeg's extradata in Xiph lacing") {

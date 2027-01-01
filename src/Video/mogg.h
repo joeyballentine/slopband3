@@ -32,6 +32,10 @@ public:
     explicit OggPackets(std::span<const uint8_t> ogg) : ogg_(ogg) {}
     // the next packet; false at the end
     bool Next(std::vector<uint8_t>& packet);
+    // Passes over the pages that end before this sample, without reading their
+    // packets, so the next packet is from close before it. Once the headers are
+    // read. False, staying where it is, when the stream ends first.
+    bool SkipTo(int64_t sample);
 
 private:
     bool NextPage();
