@@ -368,6 +368,87 @@ TEST_CASE("Kept over a restart") {
     CHECK_FALSE(later.party.Load("", true));
 }
 
+TEST_CASE("In song list mode, the game's song list has what people added") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    CHECK_FALSE(r.party.ListedSongs());  // all of them
+    CHECK(r.Guest(ann, "add", ",\"song\":\"four\"")["ok"].Bool());
+    r.view.url = "http://10.0.0.1:21070/";
+    r.Go("main_hub_screen");
+    CHECK(r.Host("set", ",\"list_mode\":true")["ok"].Bool());
+    REQUIRE(r.party.ListedSongs());
+    CHECK(r.party.ListedSongs()->empty());
+    r.Go("song_select_screen");
+    REQUIRE(r.game.banners.size() == 1);
+    CHECK(r.game.banners[0].starts_with("The song list is empty"));
+
+    auto v = r.Guest(ann, "add", ",\"song\":\"one\"");
+    CHECK(v["ok"].Bool());
+    CHECK(v["state"]["list"].Items().size() == 1);
+    CHECK(v["state"]["list"].Items()[0]["by_name"].Text() == "Ann");
+    CHECK(v["state"]["queue"].Items().empty());
+    CHECK_FALSE(r.Guest(bo, "add", ",\"song\":\"one\"")["ok"].Bool());  // it's there
+    CHECK_FALSE(r.Guest(bo, "add", ",\"song\":\"none\"")["ok"].Bool());
+    CHECK(r.Guest(bo, "add", ",\"song\":\"two\"")["ok"].Bool());
+    CHECK(r.Host("add", ",\"song\":\"three\"")["ok"].Bool());
+    CHECK_FALSE(r.Guest(bo, "remove", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(*r.party.ListedSongs() == std::vector<std::string>{"one", "two", "three"});
+
+    // the players have the menus, and nothing starts by itself
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kNone);
+    CHECK_FALSE(r.Host("queue_screen", ",\"on\":true")["ok"].Bool());
+
+    // left early isn't played; to the results is
+    r.Play("one");
+    r.Go("song_select_screen");
+    CHECK_FALSE(r.Guest(ann, "state")["state"]["list"].Items()[0]["played"].Bool());
+    r.Play("one");
+    r.Go("coop_endgame_screen", true);
+    CHECK(r.Guest(ann, "state")["state"]["list"].Items()[0]["played"].Bool());
+    CHECK(r.party.ListedSongs()->size() == 3);
+    CHECK(r.Host("set", ",\"drop_played\":true")["ok"].Bool());
+    // a setlist, one song into the next
+    r.Play("two");
+    r.Play("three");
+    CHECK(*r.party.ListedSongs() == std::vector<std::string>{"one", "three"});
+
+    const std::string saved = r.party.Save();
+    Rig back;
+    CHECK(back.party.Load(saved, true));
+    CHECK(back.party.Save() == saved);
+    CHECK(*back.party.ListedSongs() == std::vector<std::string>{"one", "three"});
+    Rig later;  // another night, the same mode
+    CHECK(later.party.Load(saved, false));
+    REQUIRE(later.party.ListedSongs());
+    CHECK(later.party.ListedSongs()->empty());
+
+    CHECK(r.Host("set", ",\"open\":false")["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "add", ",\"song\":\"two\"")["ok"].Bool());
+    CHECK(r.Guest(ann, "remove", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(r.Host("clear")["ok"].Bool());
+    CHECK(r.party.ListedSongs()->empty());
+    // the queue is as it was
+    CHECK(r.Host("set", ",\"list_mode\":false")["ok"].Bool());
+    CHECK_FALSE(r.party.ListedSongs());
+    CHECK(r.party.TheQueue().Size() == 1);
+}
+
+TEST_CASE("Blocking a guest takes their songs off the list") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Host("set", ",\"list_mode\":true")["ok"].Bool());
+    const auto v = r.Guest(ann, "add", ",\"song\":\"one\"");
+    CHECK(r.Host("add", ",\"song\":\"two\"")["ok"].Bool());
+    const std::string id = std::to_string(static_cast<int>(v["state"]["me"]["id"].Number(0)));
+    CHECK(r.Host("guest_block", ",\"guest\":" + id + ",\"on\":true")["ok"].Bool());
+    CHECK(*r.party.ListedSongs() == std::vector<std::string>{"two"});
+}
+
 TEST_CASE("Nonsense is answered, not believed") {
     Rig r;
     CHECK_FALSE(r.Raw("")["ok"].Bool());

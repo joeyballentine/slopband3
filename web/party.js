@@ -239,6 +239,10 @@ function about(ms) {
   return "about " + Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "");
 }
 
+// the songs already in the queue, or on the list in song list mode, and those played
+const addedSongs = () => new Set(!state ? [] : (state.list_mode ? state.list : state.queue).map((e) => e.song));
+const playedSongs = () => new Set(!state ? [] : (state.list_mode ? state.list.filter((e) => e.played) : state.history).map((e) => e.song));
+
 let songs = [];
 let songsVersion = 0;
 async function loadSongs() {
@@ -309,7 +313,7 @@ function randomSheet(from, pick) {
     actions.append(button("Pick this song", "", () => {
       close();
       pick(song).addEventListener("close", () => {
-        if (!state.queue.some((e) => e.song === song.id)) open();
+        if (!addedSongs().has(song.id)) open();
       });
     }), another, button("Close", "plain", close));
     draw();
@@ -346,7 +350,7 @@ function songSearch(root, pick) {
   const random = button("Random", "plain", () => {
     const fresh = found.filter((s) => !queued.has(s.id));
     if (fresh.length) randomSheet(fresh, pick);
-    else toast("All of these songs are in the queue.");
+    else toast(state.list_mode ? "All of these songs are on the list." : "All of these songs are in the queue.");
   });
   const count = el("div", "muted");
   count.setAttribute("role", "status");
@@ -363,7 +367,7 @@ function songSearch(root, pick) {
     const b = button("", "song pick", () => pick(s));
     const i = info(s.title, s.artist);
     i.append(meters(s.tiers));
-    b.append(art(s.id), i, el("div", "end", queued.has(s.id) ? "In the queue" : played.has(s.id) ? "Played" : time(s.length * 1000)));
+    b.append(art(s.id), i, el("div", "end", queued.has(s.id) ? (state.list_mode ? "On the list" : "In the queue") : played.has(s.id) ? "Played" : time(s.length * 1000)));
     li.append(b);
     return li;
   }
@@ -410,8 +414,8 @@ function songSearch(root, pick) {
                                 (!decade.value || decadeOf(s) === decade.value));
     if (sort.value === "artist") found.sort((a, b) => byName(a.artist, b.artist));
     if (sort.value === "year") found.sort((a, b) => b.year - a.year);
-    queued = new Set(state ? state.queue.map((e) => e.song) : []);
-    played = new Set(state ? state.history.map((e) => e.song) : []);
+    queued = addedSongs();
+    played = playedSongs();
     random.disabled = !found.length;
     count.textContent = songs.length ? songCount(found.length) : "Loading songs…";
     if (!group.value) {
@@ -434,7 +438,7 @@ function songSearch(root, pick) {
   return {
     // when the songs, the rules or the queue have changed
     update() {
-      const now = JSON.stringify([songsVersion, state.rules.parts, state.queue.map((e) => e.song), state.history.map((e) => e.song)]);
+      const now = JSON.stringify([songsVersion, state.rules.parts, state.list_mode, [...addedSongs()], [...playedSongs()]]);
       if (now === drawn) return;
       drawn = now;
       fill(part, state.rules.parts.filter((p) => !p.startsWith("harm")).map((p) => ["With " + p, p]));

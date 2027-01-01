@@ -17,6 +17,7 @@
 #include "menu_lock.h"
 #include "party_queue.h"
 #include "party_screen.h"
+#include "song_list.h"
 #include "src/Content/character_list.h"
 
 // What the party pages (web/party.html, host.html, board.html) say to band3
@@ -60,6 +61,9 @@ struct HostSettings {
     bool own_characters = true;  // guests choose who they are on stage
     bool guest_names = true;     // the game shows them in place of the players' own
     bool part_picks = true;      // players get the part and difficulty they signed up for
+    // Song list mode (song_list.h). The queue waits, as it was, until it's off
+    bool list_mode = false;
+    bool drop_played = false;  // songs come off the list once they're played
 };
 
 // the game as the pages show it
@@ -137,6 +141,8 @@ public:
     BandPicks Picks() const;
     // VocalsSignUp for the song being started
     std::optional<int> Singer() const;
+    // the only songs for the game's song list, by shortname; nullopt for all
+    std::optional<std::vector<std::string>> ListedSongs() const;
     // how many songs have been started from the queue
     int Starts() const { return starts_; }
 
@@ -192,6 +198,11 @@ private:
     std::string PanelsInTheWay() const;
     // the song playing is nearly over
     bool Soon() const;
+    // the queue's entries in the order they'll play; none in song list mode
+    std::vector<int> Waiting() const;
+    void SetListMode(bool on);
+    // marks the list's songs as they're played
+    void FollowList(bool in_song, bool results);
     // the entry whose players should be at their instruments; 0 for none
     int Up() const;
     void Follow(int64_t unix_now, Clock::time_point now);
@@ -202,6 +213,8 @@ private:
 
     Control& control_;
     Queue queue_;
+    SongList list_;
+    std::string list_song_;  // the one playing, whoever's it is
     HostSettings settings_;
     Autopilot pilot_;
     GameView game_;

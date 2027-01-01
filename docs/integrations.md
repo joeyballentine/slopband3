@@ -311,6 +311,8 @@ night from your own phone.
    open `/board` at the same address.
 3. Open `/host` on your phone and sign in with the **Host PIN** from the same settings.
 
+**Song list mode** replaces the queue with the game's own song list ([below](#song-list-mode)).
+
 **Turns.** The next song is from whoever has gone longest without one, so five requests in a row
 spread out as others ask. A guest signed up for the same instrument on several songs can lose the
 later ones to someone with fewer. Their own requests, the next song and your choices are never
@@ -440,6 +442,26 @@ Before guests arrive:
 
 While it's on, guests' phones can't use the song browser's Select, RhythmVerse downloads or
 scripts; this PC still can, at `/library`. The queue is kept if band3 restarts within 12 hours.
+
+### Song list mode
+
+With **Song list mode** on, the song list in Quickplay starts empty and has only the songs people add
+from their phones. There are no turns, sign-ups or automatic starts: players pick from the list with
+their instruments, as usual. It's part of the party queue, so set that up first, then turn it on at the
+top of the host page.
+
+- **Adding songs:** guests press **Add to the song list** on any song. It shows in the game within a
+  second or so, also while the list is open.
+- **Taking songs off:** guests can remove their own, and you can remove any or clear the list.
+- **Songs stay on the list** after they're played, marked as played on the phones. **Take songs off once
+  they're played** on the host page's Settings tab changes that. One that's quit or failed stays.
+- **Random Song** and the all-songs setlist pick from the list too. Sorting and filters work within it.
+- **Saved setlists** still open from the song list, whatever songs they have.
+- Practice and Career have every song.
+- The QR code at the top of the song list needs `http_qr_code` on, the default.
+
+The list holds 500 songs. It's kept if band3 restarts within 12 hours; the mode stays on until you turn it
+off. Songs waiting in the queue come back when you do.
 
 ### Score history
 

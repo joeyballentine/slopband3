@@ -26,6 +26,7 @@
 #include "src/Hooks/auto_singer.h"
 #include "src/Hooks/hidden_characters.h"
 #include "src/Hooks/opt_in.h"
+#include "src/Hooks/song_list_filter.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
 #include "src/Lights/hotspot.h"
@@ -464,6 +465,7 @@ void Run(Runtime& rt) {
             SetPreviewSong({});
             ambient::SetQueueUp(false);
             phone_mics::Allow(true);
+            song_list_filter::SetSongs(std::nullopt);
             rt.Show(nullptr);
             continue;
         }
@@ -515,6 +517,7 @@ void Run(Runtime& rt) {
             phone_mics::Allow(set.phones_sing);
             SetBandPicks(rt.party.Picks(), rt.party.Starts());
             auto_singer::SetSignUp(rt.party.Singer());
+            song_list_filter::SetSongs(rt.party.ListedSongs());
             // the song list plays it, so only over that
             const bool preview = board && screen->over_scene && !screen->next.empty();
             SetPreviewSong(preview ? screen->next.front().shortname : std::string());
@@ -536,6 +539,7 @@ void Run(Runtime& rt) {
     SetBandPicks({}, 0);
     auto_singer::SetSignUp({});
     SetPreviewSong({});
+    song_list_filter::SetSongs(std::nullopt);
     rt.Show(nullptr);
     songs.join();
 }

@@ -69,7 +69,28 @@ function lineup(slots) {
   return who;
 }
 let url = "";
+// song list mode: the newest of what's on the game's song list
+function drawList(next) {
+  const list = el("ol");
+  for (const e of [...state.list].reverse().slice(0, 40)) {
+    const li = el("li");
+    li.append(el("div", "title", e.title), el("div", "artist", e.artist + " · added by " + e.by_name));
+    list.append(li);
+  }
+  const count = state.list.length;
+  next.replaceChildren(el("h2", "", count ? "On the song list: " + count : "Song list"), count ? list : el("div", "title", "No songs yet. Add the first one!"));
+  const bottom = $("left").getBoundingClientRect().bottom;
+  while (list.children.length > 1 && list.lastChild.getBoundingClientRect().bottom > bottom + 1) list.lastChild.remove();
+}
+function drawJoin() {
+  if (state.game.url === url) return;
+  url = state.game.url;
+  $("join").hidden = !url;
+  $("qr").src = "/party/qr.svg?u=" + encodeURIComponent(url);
+  $("url").textContent = url.replace(/^http:\/\//, "").replace(/\/$/, "");
+}
 onState = () => {
+  drawJoin();
   const g = state.game, now = $("now"), next = $("next");
   now.hidden = !g.in_song;
   if (g.in_song) {
@@ -79,6 +100,7 @@ onState = () => {
     now.replaceChildren(el("h2", "", g.paused ? "Paused" : "Playing now"), el("div", "title", g.title), el("div", "artist", g.artist),
                         ...(state.current ? [lineup(state.current.slots)] : []), bar);
   }
+  if (state.list_mode) return drawList(next);
   const list = el("ol");
   for (const e of state.queue.slice(0, 6)) {
     const li = el("li"), who = lineup(e.slots);
@@ -96,12 +118,6 @@ onState = () => {
     if (left) list.append(more);
     if (list.children.length < 3 || list.lastChild.getBoundingClientRect().bottom <= bottom + 1) break;
     (left ? more.previousSibling : list.lastChild).remove();
-  }
-  if (g.url !== url) {
-    url = g.url;
-    $("join").hidden = !url;
-    $("qr").src = "/party/qr.svg?u=" + encodeURIComponent(url);
-    $("url").textContent = url.replace(/^http:\/\//, "").replace(/\/$/, "");
   }
 };
 follow();

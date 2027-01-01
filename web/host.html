@@ -85,7 +85,7 @@
   </div>
   <div class="nav">
     <div class="bar tabs">
-      <button type="button" data-tab="queue" aria-pressed="true">Queue</button>
+      <button id="queue-tab" type="button" data-tab="queue" aria-pressed="true">Queue</button>
       <button type="button" data-tab="songs" aria-pressed="false">Add</button>
       <button type="button" data-tab="guests" aria-pressed="false">Guests</button>
       <button type="button" data-tab="remote" aria-pressed="false">Remote</button>
@@ -108,14 +108,14 @@
       <div class="panel">
         <div id="now"></div>
         <div id="pilot" class="muted" role="status"></div>
-        <div class="row">
+        <div class="row" data-mode="queue">
           <button id="start" class="grow" type="button"></button>
           <button id="stop" class="plain" type="button" hidden>Stop</button>
         </div>
         <div class="row">
           <button id="pause" class="plain" type="button">Pause</button>
           <button id="library" class="plain" type="button">Open the song list</button>
-          <button id="queue-screen" class="plain" type="button"></button>
+          <button id="queue-screen" class="plain" type="button" data-mode="queue"></button>
           <button id="ambient" class="plain" type="button"></button>
         </div>
         <div class="row">
@@ -123,7 +123,9 @@
           <input id="volume" type="range" min="0" max="100" step="5">
           <button id="mute" class="plain" type="button">Mute</button>
         </div>
-        <label class="switch"><input id="lock" type="checkbox"><span><b>Lock the menus</b>
+        <label class="switch"><input type="checkbox" data-set="list_mode"><span><b>Song list mode</b>
+          <span class="muted">The game's song list starts empty and shows only the songs people add. Players pick from it in the game.</span></span></label>
+        <label class="switch" data-mode="queue"><input id="lock" type="checkbox"><span><b>Lock the menus</b>
           <span class="muted">While songs are queued, players can only play, choose their part and open their own menu.</span></span></label>
         <label class="switch"><input type="checkbox" data-set="no_fail"><span><b>No Fail</b>
           <span class="muted">Play every song to the end</span></span></label>
@@ -134,7 +136,7 @@
     <div>
       <section id="tab-queue">
         <ul id="queue"></ul>
-        <div id="empty" class="empty">No songs in the queue. Add one, or have guests scan the code under Settings.</div>
+        <div id="empty" class="empty"></div>
         <div id="played"></div>
       </section>
       <section id="tab-songs" hidden></section>
@@ -168,11 +170,13 @@
         <div class="panel">
         <div id="no-url" class="muted">Phones can't connect to this PC. In the game's settings, check Other Apps &gt; Web song browser &gt; Who can reach it.</div>
         <div id="invite" hidden><img id="qr" alt="QR code for the guests' page"><p id="url"></p></div>
-        <p><a href="/board" target="_blank">Open the queue for a TV</a></p>
+        <p><a href="/board" target="_blank">Open the TV page</a></p>
         </div>
-        <h2>Queue</h2>
+        <h2 id="queue-settings">Queue</h2>
         <div class="panel">
-          <label class="switch"><input type="checkbox" data-set="open"><span>Let guests add songs and sign up</span></label>
+          <label class="switch"><input type="checkbox" data-set="open"><span>Let guests add songs<span data-mode="queue"> and sign up</span></span></label>
+          <label class="switch" data-mode="list"><input type="checkbox" data-set="drop_played"><span>Take songs off once they're played</span></label>
+          <div data-mode="queue">
           <label class="switch"><input type="checkbox" data-set="fair"><span>Take turns
             <span class="muted">Put whoever has waited longest next, and limit songs in a row on one instrument. Turn off for first come, first served.</span></span></label>
           <label class="switch"><input type="checkbox" data-set="repeats"><span>Allow repeats</span></label>
@@ -181,13 +185,15 @@
           <label class="field"><span>Players at once</span><input type="number" min="1" max="4" data-set="max_players"></label>
           <div class="field"><span>Instruments available</span></div>
           <div id="parts" class="chips"></div>
+          </div>
         </div>
         <h2>Guests' phones</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="phones_sing"><span>Let guests sing on their phones
             <span class="muted">Turn off to use only the PC's microphones</span></span></label>
-          <label class="switch"><input type="checkbox" data-set="notify"><span>Let guests get notifications</span></label>
+          <label class="switch" data-mode="queue"><input type="checkbox" data-set="notify"><span>Let guests get notifications</span></label>
         </div>
+        <div data-mode="queue">
         <h2>Between songs</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="auto_next"><span>Start the next song automatically</span></label>
@@ -195,16 +201,18 @@
           <label class="switch"><input type="checkbox" data-set="part_picks"><span>Give players the part and difficulty they signed up for
             <span class="muted">Turn off to have them choose in the game</span></span></label>
         </div>
+        </div>
         <h2>On the game's screen</h2>
         <div class="panel">
-          <label class="switch"><input type="checkbox" data-set="board"><span>Show the queue between songs
+          <label class="switch" data-mode="queue"><input type="checkbox" data-set="board"><span>Show the queue between songs
             <span class="muted">Covers the song list and, after a few seconds, the results. Hidden while you use the remote.</span></span></label>
-          <label class="field"><span>Show a QR code and the next song during songs</span><select data-set="spot">
+          <label class="field"><span>Show a QR code<span data-mode="queue"> and the next song</span> during songs</span><select data-set="spot">
             <option value="1">Under the score</option><option value="2">Top left</option><option value="3">Top right</option>
             <option value="4">Bottom left</option><option value="5">Bottom right</option><option value="0">Off</option></select></label>
           <label class="field"><span>Size</span><select data-set="spot_size"><option value="0">Small</option><option value="1">Medium</option><option value="2">Large</option></select></label>
-          <label class="switch"><input type="checkbox" data-set="guest_names"><span>Show guests' names during songs</span></label>
+          <label class="switch" data-mode="queue"><input type="checkbox" data-set="guest_names"><span>Show guests' names during songs</span></label>
         </div>
+        <div data-mode="queue">
         <h2>While the menus are locked</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="players_pick"><span>Let players choose their part and difficulty</span></label>
@@ -215,11 +223,12 @@
           <label class="switch"><input type="checkbox" data-set="players_pause"><span>Let players pause songs
             <span class="muted">Only you can resume, from this page</span></span></label>
         </div>
+        </div>
         <h2>Characters</h2>
         <div class="panel">
-          <label class="switch"><input type="checkbox" data-set="own_characters"><span>Let guests choose their characters</span></label>
+          <label class="switch" data-mode="queue"><input type="checkbox" data-set="own_characters"><span>Let guests choose their characters</span></label>
           <label class="switch"><input type="checkbox" data-set="regular_random"><span>Leave special characters out of random picks
-            <span class="muted">Guests can still choose them</span></span></label>
+            <span class="muted" data-mode="queue">Guests can still choose them</span></span></label>
         </div>
         <h2>Game</h2>
         <div class="panel">
@@ -373,8 +382,36 @@ function drawEntry(entry, i, wait) {
   li.append(chips);
   return li;
 }
+// song list mode: what's on the game's own song list
+let listDrawn = "";
+function drawList() {
+  const now = JSON.stringify(state.list);
+  if (now === listDrawn) return;
+  listDrawn = now;
+  drawn = "";
+  $("played").replaceChildren();
+  $("empty").hidden = state.list.length > 0;
+  $("empty").textContent = "The game's song list is empty. Add songs, or have guests scan the code under Settings.";
+  $("queue").replaceChildren(...[...state.list].reverse().map((e) => {
+    const li = el("li", "song");
+    li.append(art(e.song), info(e.title, e.artist + " · added by " + (e.by ? e.by_name : "you") + (e.played ? " · played" : "")),
+              button("Remove", "plain", () => act("host_remove", {song: e.song})));
+    return li;
+  }));
+}
+function drawMode() {
+  const list = state.list_mode;
+  for (const e of document.querySelectorAll("[data-mode]")) e.hidden = (e.dataset.mode === "list") !== list;
+  $("queue-tab").textContent = list ? "List" : "Queue";
+  $("queue-settings").textContent = list ? "Song list" : "Queue";
+  $("clear").textContent = list ? "Clear the song list" : "Clear the queue";
+}
+
 let drawn = "";
 function drawQueue() {
+  if (state.list_mode) return drawList();
+  listDrawn = "";
+  $("empty").textContent = "No songs in the queue. Add one, or have guests scan the code under Settings.";
   const wait = waits();
   const now = JSON.stringify([state.queue, state.history, state.game.in_song, wait.map(about)]);
   if (now === drawn) return;
@@ -393,7 +430,21 @@ function drawQueue() {
   }
   old.append(el("h2", "", "Played"), ul);
 }
+function listSheet(song) {
+  return sheet((d, close) => {
+    const actions = el("div", "actions");
+    const there = addedSongs().has(song.id);
+    actions.append(there ? button("Remove from the song list", "danger", async () => { if (await act("host_remove", {song: song.id})) close(); })
+                         : button("Add to the song list", "", async () => {
+                             if (!await act("host_add", {song: song.id})) return;
+                             close();
+                             toast("Added " + song.title);
+                           }), button("Close", "plain", close));
+    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)), meters(song.tiers), actions);
+  });
+}
 function addSheet(song) {
+  if (state.list_mode) return listSheet(song);
   return sheet((d, close) => {
     const chosen = new Set();
     d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)));
@@ -429,14 +480,14 @@ $("add-guest").onsubmit = async (e) => {
 };
 let guestsDrawn = "";
 function drawGuests() {
-  const now = JSON.stringify([state.guests, state.queue.map((e) => [e.by, e.slots.map((s) => s.guest)])]);
+  const now = JSON.stringify([state.guests, state.list, state.queue.map((e) => [e.by, e.slots.map((s) => s.guest)])]);
   if (now === guestsDrawn) return;
   guestsDrawn = now;
   $("no-guests").hidden = state.guests.length > 0;
   $("guests").replaceChildren(...state.guests.map((g) => {
     const li = el("li", "song wrap");
     const on = state.queue.filter((e) => e.slots.some((s) => s.guest === g.id)).length;
-    const bits = [g.played + " played", on + " in the queue"];
+    const bits = state.list_mode ? [state.list.filter((e) => e.by === g.id).length + " on the song list"] : [g.played + " played", on + " in the queue"];
     if (!g.phone) bits.push("no phone");
     if (g.shares) bits.push("may share a phone with " + g.shares);
     if (g.blocked) bits.unshift("blocked");
@@ -475,8 +526,8 @@ $("announce").onsubmit = async (e) => {
   e.preventDefault();
   if (await act("host_announce", {text: $("message").value}, "Message sent")) $("message").value = "";
 };
-$("clear").onclick = () => confirmSheet("Clear the queue?", "This removes every waiting song.", "Clear", () => act("host_clear"), true);
-$("new-party").onclick = () => confirmSheet("Start a new party?", "This clears the queue, the guest list and the songs played. Your settings are kept.", "New party", () => act("host_new_party"), true);
+$("clear").onclick = () => confirmSheet(state.list_mode ? "Clear the song list?" : "Clear the queue?", state.list_mode ? "The game's song list will be empty until people add songs." : "This removes every waiting song.", "Clear", () => act("host_clear"), true);
+$("new-party").onclick = () => confirmSheet("Start a new party?", "This clears the queue, the song list, the guest list and the songs played. Your settings are kept.", "New party", () => act("host_new_party"), true);
 $("logout").onclick = async () => { if (await act("host_logout")) { kept.set("host", ""); ask("state"); } };
 
 let bandDrawn = "";
@@ -537,6 +588,7 @@ onState = () => {
   $("login").hidden = state.host;
   $("host").hidden = $("top").hidden = !state.host;
   if (!state.host) return;
+  drawMode();
   drawGame();
   drawQueue();
   drawGuests();

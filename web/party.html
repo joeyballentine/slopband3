@@ -11,7 +11,7 @@
 <body>
 <header id="top" hidden>
   <div class="bar">
-    <h1>Song queue</h1>
+    <h1 id="title">Song queue</h1>
     <button id="name" class="plain end" type="button"></button>
   </div>
   <div class="nav">
@@ -41,7 +41,7 @@
       <h2 id="queue-title">Up next</h2>
       <ul id="queue"></ul>
       <div id="empty" class="empty" hidden>
-        <p>No songs in the queue yet.</p>
+        <p id="empty-text"></p>
         <button id="first" type="button">Pick a song</button>
       </div>
       <div id="played"></div>
@@ -116,7 +116,8 @@ const anyone = () => el("div", "face any", "?");
 let characterDrawn = "";
 function drawCharacter() {
   const found = characters.find(([name]) => name === state.me.character);
-  $("character").hidden = !characters.length || !state.own_characters;
+  // both go with signing up for a song
+  $("character").hidden = !characters.length || !state.own_characters || state.list_mode;
   const drawn = characters.length && (found ? found[0] : "random");
   if (drawn === characterDrawn) return;
   characterDrawn = drawn;
@@ -166,7 +167,7 @@ if (alertsFrom) {
 }
 let alertsDrawn = "";
 function drawAlerts() {
-  $("alerts").hidden = !state.alert_key;
+  $("alerts").hidden = !state.alert_key || state.list_mode;
   const drawn = state.me.alerts ? "On" : "Turn on";
   if (drawn === alertsDrawn) return;
   alertsDrawn = drawn;
@@ -257,8 +258,34 @@ function drawEntry(entry, i, wait) {
   return li;
 }
 
+// song list mode: what's on the game's own song list
+let listDrawn = "";
+function drawList() {
+  const now = JSON.stringify([state.list, state.me.id, state.rules.open]);
+  if (now === listDrawn) return;
+  listDrawn = now;
+  drawn = "";
+  $("mine").replaceChildren();
+  $("played").replaceChildren();
+  $("queue-title").hidden = !state.list.length;
+  $("queue-title").textContent = state.list.length + (state.list.length === 1 ? " song" : " songs") + " to play";
+  $("empty").hidden = state.list.length > 0;
+  $("empty-text").textContent = "The game's song list is empty. Add songs to play.";
+  $("first").hidden = !state.rules.open;
+  $("queue").replaceChildren(...[...state.list].reverse().map((e) => {
+    const mine = e.by === state.me.id;
+    const li = el("li", "song" + (mine ? " mine" : ""));
+    li.id = "entry-" + e.song;
+    li.append(art(e.song), info(e.title, e.artist + " · added by " + (mine ? "you" : e.by_name) + (e.played ? " · played" : "")));
+    if (mine) li.append(button("Remove", "plain", () => act("remove", {song: e.song})));
+    return li;
+  }));
+}
+
 let drawn = "";
 function drawQueue() {
+  if (state.list_mode) return drawList();
+  listDrawn = "";
   const now = JSON.stringify([state.queue, state.current, state.history.length, state.game.in_song, state.game.song,
                               state.me, state.rules, waits().map(about)]);
   if (now === drawn) return;
@@ -268,6 +295,8 @@ function drawQueue() {
   $("empty").hidden = state.queue.length > 0;
   $("first").hidden = !state.rules.open;
   $("queue-title").hidden = !state.queue.length;
+  $("queue-title").textContent = "Up next";
+  $("empty-text").textContent = "No songs in the queue yet.";
 
   // your next song
   const mine = state.queue.findIndex((e) => mineIn(e).length);
@@ -332,7 +361,7 @@ let upSeen = 0, upOpen = null;
 function drawUp() {
   const entry = state.queue.find((e) => e.id === state.up);
   const mine = entry ? entry.slots.filter((s) => s.guest === state.me.id) : [];
-  document.title = mine.length ? "You're up! " + entry.title : "Rock Band song queue";
+  document.title = mine.length ? "You're up! " + entry.title : state.list_mode ? "Rock Band song list" : "Rock Band song queue";
   if (upOpen && (!mine.length || upOpen.entry !== entry.id)) {
     upOpen.dialog.close();
     upOpen = null;
@@ -371,7 +400,33 @@ function drawUp() {
 
 // ---- asking for a song
 
+function listSheet(song) {
+  return sheet((d, close) => {
+    d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")),
+             meters(song.tiers));
+    const actions = el("div", "actions");
+    if (addedSongs().has(song.id)) {
+      d.append(el("p", "", "Already on the song list."));
+    } else {
+      // stays at the songs: people add a few
+      const add = button("Add to the song list", "", async () => {
+        add.disabled = true;
+        const ok = await act("add", {song: song.id});
+        add.disabled = false;
+        if (!ok) return;
+        close();
+        toast("Added " + song.title);
+      });
+      add.disabled = !state.rules.open;
+      if (!state.rules.open) d.append(el("p", "muted", "The host has closed the song list."));
+      actions.append(add);
+    }
+    actions.append(button("Close", "plain", close));
+    d.append(actions);
+  });
+}
 function songSheet(song) {
+  if (state.list_mode) return listSheet(song);
   const there = state.queue.find((e) => e.song === song.id);
   return sheet((d, close) => {
     d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")));
@@ -419,12 +474,15 @@ onState = () => {
   $("party").hidden = $("top").hidden = !me;
   if (!me) return;
   $("name").textContent = me.name;
-  const notes = JSON.stringify([me.notes, me.blocked, state.rules.open]);
+  const listing = state.list_mode;
+  $("title").textContent = listing ? "Song list" : "Song queue";
+  document.querySelector("[data-tab=queue]").textContent = listing ? "Song list" : "Queue";
+  const notes = JSON.stringify([me.notes, me.blocked, state.rules.open, listing]);
   if (notes !== notesDrawn) {
     notesDrawn = notes;
     $("notes").replaceChildren();
-    if (me.blocked) $("notes").append(el("div", "note bad", "The host removed you from the queue."));
-    if (!state.rules.open) $("notes").append(el("div", "note", "The host has closed the queue. You can't add songs or sign up right now."));
+    if (me.blocked) $("notes").append(el("div", "note bad", listing ? "The host blocked you from adding songs." : "The host removed you from the queue."));
+    if (!state.rules.open) $("notes").append(el("div", "note", listing ? "The host has closed the song list. You can't add songs right now." : "The host has closed the queue. You can't add songs or sign up right now."));
     for (const [i, text] of me.notes.entries()) {
       const n = el("div", "note");
       n.append(el("div", "", text));

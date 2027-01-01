@@ -241,6 +241,12 @@ the song yet. No Fail is `MetaPerformer::IsNoFailActive`'s answer, in `head_to_h
 The queue screen's preview is the game's own `SongPreview`, given the next song
 (`src/Hooks/queue_preview.cpp`), with the final mix low-passed (`src/Audio/mix_low_pass.h`).
 
+Song list mode is `src/Party/song_list` and, in the game, `src/Hooks/song_list_filter.cpp`. It adds a test to
+`SongSortMgr::DoesSongMatchFilter` while `BuildFilteredSongList` builds Quickplay's list with the Music
+Library's own filter. Random setlists and goals use the same functions with other filters, and a random
+setlist short of songs stops the game, so they're left alone. An open list is rebuilt with
+`MusicLibrary::RefreshSongLists`, except during a screen change or with the jump-to-letter list up.
+
 | Request | Answer |
 |---|---|
 | `/party`, `/host`, `/board` | the guests', the host's and a TV's page; `/` is the guests' while `party_queue` is on, and `/library` always the song browser |
